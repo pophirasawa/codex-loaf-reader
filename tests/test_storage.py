@@ -35,6 +35,7 @@ class ConfigTests(unittest.TestCase):
                 "collectFakeWeight": 4,
                 "collectPoolMaxItems": 0,
                 "modelMixRatios": {"balanced": {"fake": 0, "book": 0}},
+                "modelDisplayNames": {"balanced": "  Custom Sol  ", "spark": ""},
             }
         })
 
@@ -49,6 +50,17 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(policy["collectFakeWeight"], 0.7)
         self.assertEqual(policy["collectPoolMaxItems"], 50)
         self.assertEqual(policy["modelMixRatios"]["balanced"], {"fake": 3, "book": 2})
+        self.assertEqual(policy["modelDisplayNames"]["balanced"], "Custom Sol")
+        self.assertEqual(policy["modelDisplayNames"]["spark"], "5.5")
+        self.assertEqual(
+            DEFAULT_CONFIG["streamPolicy"]["modelDisplayNames"],
+            {
+                "balanced": "5.6 Sol",
+                "work-heavy": "5.6 Terra",
+                "novel-heavy": "5.6 Luna",
+                "spark": "5.5",
+            },
+        )
 
     def test_old_config_speed_values_migrate_to_presentation_modes(self):
         self.assertEqual(normalize_config({"speed": "low"})["speed"], "normal")

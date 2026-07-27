@@ -14,7 +14,7 @@
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Codex Loaf Reader",
+    "displayName": "Codex Loaf Reader Skill",
     "shortDescription": "Open a local Codex-style side-panel utility.",
     "longDescription": "A local-first Codex plugin that starts a Flask service, opens a Codex-style side panel, stores bounded synthetic work samples, and manages local book/content playback state.",
     "developerName": "Codex Loaf Reader contributors",

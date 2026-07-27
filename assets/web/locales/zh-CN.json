@@ -41,9 +41,5 @@
   "sample.user": "帮我检查库存补货规则引擎的阈值计算和重试逻辑。",
   "sample.assistant.audit": "当前检查的是库存补货规则引擎，核心公式是 `stock_min = max(daily_avg * lead_time, safety_floor)`，需要确认批次快照稳定。",
   "sample.assistant.verify": "第一轮看起来风险在重试游标，需要确认 `retry_count <= 3` 时不会重复提交。",
-  "thinking": "正在思考",
-  "model.balanced": "GPT-5.5",
-  "model.workHeavy": "GPT-5.4",
-  "model.novelHeavy": "GPT-5.4-Mini",
-  "model.spark": "GPT-5.3-Codex-Spark"
+  "thinking": "正在思考"
 }

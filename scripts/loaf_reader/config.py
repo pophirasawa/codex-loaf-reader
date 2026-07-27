@@ -34,6 +34,12 @@ DEFAULT_STREAM_POLICY = {
         "novel-heavy": {"fake": 2, "book": 3},
         "spark": {"fake": 5, "book": 1},
     },
+    "modelDisplayNames": {
+        "balanced": "5.6 Sol",
+        "work-heavy": "5.6 Terra",
+        "novel-heavy": "5.6 Luna",
+        "spark": "5.5",
+    },
     "collectFakeWeight": 0.7,
     "collectPoolMaxItems": 50,
     "collectGenerateCount": 50,
@@ -85,6 +91,7 @@ def public_stream_policy(config: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "reasoningDelayMs": normalized["reasoningDelayMs"],
         "typewriterCharsPerSecond": normalized["typewriterCharsPerSecond"],
+        "modelDisplayNames": normalized["modelDisplayNames"],
     }
 
 
@@ -118,6 +125,14 @@ def _normalize_stream_policy(raw: Any) -> dict[str, Any]:
                 policy["modelMixRatios"][profile] = {"fake": fake, "book": book}
             else:
                 policy["modelMixRatios"][profile] = deepcopy(default)
+
+    display_names = source.get("modelDisplayNames")
+    if isinstance(display_names, Mapping):
+        for profile, default in DEFAULT_STREAM_POLICY["modelDisplayNames"].items():
+            candidate = display_names.get(profile)
+            if isinstance(candidate, str):
+                candidate = candidate.strip()
+            policy["modelDisplayNames"][profile] = candidate if candidate and len(candidate) <= 40 else default
 
     weight = source.get("collectFakeWeight")
     if isinstance(weight, (int, float)) and not isinstance(weight, bool) and 0 <= weight <= 1:

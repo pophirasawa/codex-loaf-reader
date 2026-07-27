@@ -60,7 +60,7 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         index_path = static_dir / "index.html"
         if index_path.exists():
             return send_from_directory(static_dir, "index.html")
-        return "Codex Loaf Reader", 200, {"Content-Type": "text/plain; charset=utf-8"}
+        return "Codex Loaf Reader Skill", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
     @app.get("/api/status")
     def status():

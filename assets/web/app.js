@@ -7,6 +7,7 @@ const state = {
   streamPolicy: {
     reasoningDelayMs: { low: 3600, medium: 2400, high: 1500, "very-high": 900 },
     typewriterCharsPerSecond: { low: 100, medium: 140, high: 180, "very-high": 220 },
+    modelDisplayNames: {},
   },
   settingsRefreshPending: false,
   lastStreamSource: "work",
@@ -24,12 +25,7 @@ const state = {
   bookCopyFeedbackTimer: null,
 };
 
-const modelProfiles = [
-  ["balanced", "model.balanced", "5.5"],
-  ["work-heavy", "model.workHeavy", "5.4"],
-  ["novel-heavy", "model.novelHeavy", "5.4 Mini"],
-  ["spark", "model.spark", "Spark"],
-];
+const modelProfiles = ["balanced", "work-heavy", "novel-heavy", "spark"];
 
 const modes = [
   ["reading", "mode.reading"],
@@ -76,6 +72,7 @@ const fallbackStreamItems = [
 const elements = {};
 const menuHomes = new Map();
 const modelFlyoutOpenDelayMs = 420;
+const flyoutCloseDelayMs = 260;
 let modelFlyoutOpenTimer = null;
 let modelFlyoutCloseTimer = null;
 let playbackSpeedFlyoutOpenTimer = null;
@@ -231,6 +228,9 @@ async function loadConfig() {
     if (payload.streamPolicy?.typewriterCharsPerSecond) {
       state.streamPolicy.typewriterCharsPerSecond = payload.streamPolicy.typewriterCharsPerSecond;
     }
+    if (payload.streamPolicy?.modelDisplayNames) {
+      state.streamPolicy.modelDisplayNames = payload.streamPolicy.modelDisplayNames;
+    }
   } catch (error) {
     state.bookLibraryPath = "";
   }
@@ -324,13 +324,19 @@ function modeTriggerIcon() {
 }
 
 function modelTriggerLabel() {
-  const item = modelProfiles.find((profile) => profile[0] === state.modelProfile) || modelProfiles[0];
-  return item[2];
+  return modelDisplayName(state.modelProfile);
 }
 
 function modelFullLabel() {
-  const item = modelProfiles.find((profile) => profile[0] === state.modelProfile) || modelProfiles[0];
-  return label(item[1]);
+  return modelDisplayName(state.modelProfile);
+}
+
+function modelDisplayName(profile) {
+  return state.streamPolicy.modelDisplayNames[profile] || profile;
+}
+
+function modelMenuItems() {
+  return modelProfiles.map((profile) => [profile, modelDisplayName(profile)]);
 }
 
 function reasoningTriggerLabel() {
@@ -356,7 +362,7 @@ function renderMenus() {
       renderMenus();
     }
   });
-  renderMenu(elements.modelMenu, modelProfiles, state.modelProfile, "menu.model", async (value) => {
+  renderMenu(elements.modelMenu, modelMenuItems(), state.modelProfile, "menu.model", async (value) => {
     const previousModelProfile = state.modelProfile;
     state.modelProfile = value;
     syncControlLabels();
@@ -875,12 +881,13 @@ function maybeCloseModelFlyoutOnPointerMove(event) {
   const insideModelMenu = isPointInsideElement(elements.modelMenu, event.clientX, event.clientY);
   const insideSpeedRow = isPointInsideElement(speedRow, event.clientX, event.clientY);
   const insidePlaybackSpeedMenu = isPointInsideElement(elements.playbackSpeedMenu, event.clientX, event.clientY);
-  if (!elements.modelMenu.hidden && (insideModelRow || insideModelMenu)) {
+  const insideFlyoutRow = insideModelRow || insideSpeedRow;
+  if (!elements.modelMenu.hidden && (insideFlyoutRow || insideModelMenu)) {
     cancelModelFlyoutClose();
   } else {
     scheduleModelFlyoutClose();
   }
-  if (!elements.playbackSpeedMenu.hidden && (insideSpeedRow || insidePlaybackSpeedMenu)) {
+  if (!elements.playbackSpeedMenu.hidden && (insideFlyoutRow || insidePlaybackSpeedMenu)) {
     cancelPlaybackSpeedFlyoutClose();
   } else {
     schedulePlaybackSpeedFlyoutClose();
@@ -889,8 +896,8 @@ function maybeCloseModelFlyoutOnPointerMove(event) {
 
 function scheduleModelFlyoutOpen(event) {
   cancelModelFlyoutClose();
+  cancelPlaybackSpeedFlyoutClose();
   cancelModelFlyoutOpen();
-  closePlaybackSpeedFlyout();
   const modelRow = event?.currentTarget || elements.speedMenu.querySelector('[data-flyout="model"]');
   modelFlyoutOpenTimer = window.setTimeout(() => {
     openModelFlyout(modelRow);
@@ -901,13 +908,13 @@ function scheduleModelFlyoutClose() {
   cancelModelFlyoutOpen();
   if (elements.modelMenu.hidden) return;
   cancelModelFlyoutClose();
-  modelFlyoutCloseTimer = window.setTimeout(closeModelFlyout, 120);
+  modelFlyoutCloseTimer = window.setTimeout(closeModelFlyout, flyoutCloseDelayMs);
 }
 
 function schedulePlaybackSpeedFlyoutOpen(event) {
   cancelPlaybackSpeedFlyoutClose();
+  cancelModelFlyoutClose();
   cancelPlaybackSpeedFlyoutOpen();
-  closeModelFlyout();
   const speedRow = event?.currentTarget || elements.speedMenu.querySelector('[data-flyout="speed"]');
   playbackSpeedFlyoutOpenTimer = window.setTimeout(() => {
     openPlaybackSpeedFlyout(speedRow);
@@ -918,7 +925,7 @@ function schedulePlaybackSpeedFlyoutClose() {
   cancelPlaybackSpeedFlyoutOpen();
   if (elements.playbackSpeedMenu.hidden) return;
   cancelPlaybackSpeedFlyoutClose();
-  playbackSpeedFlyoutCloseTimer = window.setTimeout(closePlaybackSpeedFlyout, 120);
+  playbackSpeedFlyoutCloseTimer = window.setTimeout(closePlaybackSpeedFlyout, flyoutCloseDelayMs);
 }
 
 function scheduleFlyoutClose() {

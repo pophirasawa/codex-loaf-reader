@@ -39,6 +39,19 @@ class WebAssetTests(unittest.TestCase):
         self.assertEqual(zh["approval.auto"], "\u66ff\u6211\u5ba1\u6279")
         self.assertEqual(zh["thinking"], "\u6b63\u5728\u601d\u8003")
 
+    def test_model_names_are_loaded_from_stream_policy_config(self):
+        script = (WEB / "app.js").read_text(encoding="utf-8")
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn('const modelProfiles = ["balanced", "work-heavy", "novel-heavy", "spark"]', script)
+        self.assertIn("modelDisplayNames: {}", script)
+        self.assertIn("payload.streamPolicy?.modelDisplayNames", script)
+        self.assertIn("function modelDisplayName(profile)", script)
+        self.assertIn("function modelMenuItems()", script)
+        for hardcoded_name in ["5.6 Sol", "5.6 Terra", "5.6 Luna", "GPT-5.4", "GPT-5.3-Codex-Spark"]:
+            self.assertNotIn(hardcoded_name, script)
+            self.assertNotIn(hardcoded_name, html)
+
     def test_app_js_uses_plain_text_rendering(self):
         script = (WEB / "app.js").read_text(encoding="utf-8")
         self.assertNotIn("innerHTML", script)
@@ -388,6 +401,9 @@ class WebAssetTests(unittest.TestCase):
         self.assertIn("modelFlyoutCloseTimer", script)
         self.assertIn("modelFlyoutOpenTimer", script)
         self.assertIn("const modelFlyoutOpenDelayMs = 420", script)
+        self.assertIn("const flyoutCloseDelayMs = 260", script)
+        self.assertEqual(script.count("window.setTimeout(closeModelFlyout, flyoutCloseDelayMs)"), 1)
+        self.assertEqual(script.count("window.setTimeout(closePlaybackSpeedFlyout, flyoutCloseDelayMs)"), 1)
         self.assertIn("function cancelModelFlyoutOpen", script)
         self.assertIn("function cancelModelFlyoutClose", script)
         self.assertIn("function scheduleModelFlyoutOpen", script)
@@ -400,6 +416,7 @@ class WebAssetTests(unittest.TestCase):
         self.assertIn("function isPointInsideElement", script)
         self.assertIn("insideModelRow", script)
         self.assertIn("insideSpeedRow", script)
+        self.assertIn("const insideFlyoutRow = insideModelRow || insideSpeedRow", script)
         self.assertNotIn("insideSpeedMenu", script)
         self.assertIn("elements.modelMenu.hidden = true", script)
         self.assertIn("elements.playbackSpeedMenu.hidden = true", script)
@@ -414,6 +431,20 @@ class WebAssetTests(unittest.TestCase):
         self.assertIn("cancelModelFlyoutOpen();", script)
         self.assertIn("cancelPlaybackSpeedFlyoutOpen();", script)
         self.assertIn("document.addEventListener(\"pointermove\", maybeCloseModelFlyoutOnPointerMove)", script)
+
+    def test_switching_flyout_rows_keeps_current_menu_until_replacement_opens(self):
+        script = (WEB / "app.js").read_text(encoding="utf-8")
+        model_schedule = script.split("function scheduleModelFlyoutOpen", 1)[1].split(
+            "function scheduleModelFlyoutClose", 1
+        )[0]
+        speed_schedule = script.split("function schedulePlaybackSpeedFlyoutOpen", 1)[1].split(
+            "function schedulePlaybackSpeedFlyoutClose", 1
+        )[0]
+
+        self.assertIn("cancelPlaybackSpeedFlyoutClose();", model_schedule)
+        self.assertNotIn("closePlaybackSpeedFlyout();", model_schedule)
+        self.assertIn("cancelModelFlyoutClose();", speed_schedule)
+        self.assertNotIn("closeModelFlyout();", speed_schedule)
 
     def test_zoom_keeps_model_flyout_inside_viewport(self):
         script = (WEB / "app.js").read_text(encoding="utf-8")

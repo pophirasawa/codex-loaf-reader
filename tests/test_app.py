@@ -185,6 +185,7 @@ class AppTests(unittest.TestCase):
                     "streamPolicy": {
                         "reasoningDelayMs": {"high": 777},
                         "typewriterCharsPerSecond": {"high": 177},
+                        "modelDisplayNames": {"balanced": "Custom Sol"},
                     }
                 }),
                 encoding="utf-8",
@@ -198,9 +199,11 @@ class AppTests(unittest.TestCase):
             self.assertEqual(payload["streamPolicy"]["typewriterCharsPerSecond"]["high"], 177)
             self.assertEqual(payload["streamPolicy"]["typewriterCharsPerSecond"]["low"], 100)
             self.assertEqual(payload["streamPolicy"]["typewriterCharsPerSecond"]["very-high"], 220)
+            self.assertEqual(payload["streamPolicy"]["modelDisplayNames"]["balanced"], "Custom Sol")
+            self.assertEqual(payload["streamPolicy"]["modelDisplayNames"]["spark"], "5.5")
             self.assertEqual(
                 set(payload["streamPolicy"]),
-                {"reasoningDelayMs", "typewriterCharsPerSecond"},
+                {"reasoningDelayMs", "typewriterCharsPerSecond", "modelDisplayNames"},
             )
             self.assertNotIn("localToken", payload)
 
