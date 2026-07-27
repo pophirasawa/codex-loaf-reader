@@ -1,0 +1,6 @@
+interface:
+  display_name: Start Loaf Reader
+  short_description: Start the local Codex-style side-panel service.
+  default_prompt: 摸了
+policy:
+  allow_implicit_invocation: true

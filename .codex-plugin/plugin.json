@@ -1,0 +1,32 @@
+{
+  "name": "codex-loaf-reader",
+  "version": "0.1.0",
+  "description": "Local Codex side-panel content stream utility with a Flask service and discreet skills.",
+  "author": {
+    "name": "Codex Loaf Reader contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "local",
+    "side-panel",
+    "reader"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Codex Loaf Reader",
+    "shortDescription": "Open a local Codex-style side-panel utility.",
+    "longDescription": "A local-first Codex plugin that starts a Flask service, opens a Codex-style side panel, stores bounded synthetic work samples, and manages local book/content playback state.",
+    "developerName": "Codex Loaf Reader contributors",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "brandColor": "#2B2B2B",
+    "defaultPrompt": [
+      "摸了"
+    ]
+  }
+}

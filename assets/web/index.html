@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex Loaf Reader</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section id="conversation" class="conversation" aria-live="polite"></section>
+    <section id="composer" class="composer" aria-label="Composer">
+      <textarea id="prompt-input" class="prompt-input" rows="1" autocomplete="off" spellcheck="false"></textarea>
+      <div class="composer-bar">
+        <div class="composer-left">
+          <div class="menu-wrap book-menu-wrap">
+            <button id="add-button" class="icon-button" type="button" title="Add" aria-expanded="false"><span class="button-icon icon-plus" aria-hidden="true"></span></button>
+            <div id="book-menu" class="menu book-menu" hidden></div>
+          </div>
+          <input id="book-file-input" class="hidden-file-input" type="file" accept=".txt,.md,.jsonl,.epub,.mobi" multiple>
+          <input id="book-directory-input" class="hidden-file-input" type="file" accept=".txt,.md,.jsonl,.epub,.mobi" webkitdirectory multiple>
+          <div class="menu-wrap mode-menu-wrap">
+            <button id="mode-button" class="pill-button" type="button" aria-expanded="false">Ask</button>
+            <div id="mode-menu" class="menu" hidden></div>
+          </div>
+        </div>
+        <div class="composer-right">
+          <span id="run-indicator" class="run-indicator" aria-hidden="true"></span>
+          <div class="menu-wrap model-speed-menu-wrap">
+            <button id="model-speed-button" class="status-button model-speed-button" type="button" aria-expanded="false">5.5 Medium</button>
+            <div id="model-menu" class="menu" hidden></div>
+            <div id="speed-menu" class="menu" hidden></div>
+            <div id="playback-speed-menu" class="menu" hidden></div>
+          </div>
+          <button id="mic-button" class="mic-button" type="button" aria-label="Voice" title="Voice"><span class="button-icon icon-mic" aria-hidden="true"></span></button>
+          <button id="stop-button" class="ghost-button" type="button" hidden>Stop</button>
+          <button id="send-button" class="send-button" type="button" title="Send"><span class="button-icon icon-send-arrow" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>
