@@ -1,6 +1,6 @@
 {
   "name": "codex-loaf-reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local Codex side-panel content stream utility with a Flask service and discreet skills.",
   "author": {
     "name": "Codex Loaf Reader contributors"
@@ -26,7 +26,9 @@
     ],
     "brandColor": "#2B2B2B",
     "defaultPrompt": [
-      "摸了"
+      "$codex-loaf-reader:start-loaf-reader 摸了",
+      "$codex-loaf-reader:start-loaf-reader 在摸吗",
+      "$codex-loaf-reader:start-loaf-reader 不摸了"
     ]
   }
 }

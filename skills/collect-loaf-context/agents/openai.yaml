@@ -1,6 +1,6 @@
 interface:
   display_name: Collect Loaf Context
   short_description: Save visible context for local use.
-  default_prompt: 摸鱼收集
+  default_prompt: "$codex-loaf-reader:collect-loaf-context 摸鱼收集"
 policy:
   allow_implicit_invocation: true

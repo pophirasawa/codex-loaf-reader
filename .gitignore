@@ -21,7 +21,10 @@ htmlcov/
 *.key
 
 # Codex and application runtime data
-/.agents/
+/.agents/*
+!/.agents/plugins/
+/.agents/plugins/*
+!/.agents/plugins/marketplace.json
 /.codex/
 /.codex-loaf-reader/
 /.codex-loaf-reader-dev/
