@@ -26,13 +26,17 @@ def main() -> int:
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir).expanduser() if args.data_dir else get_data_dir()
-    ensure_data_dirs(data_dir)
     session_path = data_dir / "session.json"
     if args.action == "status":
         return _print_status(session_path)
     if args.action == "stop":
         return _stop_service(session_path)
-    return _start_service(args.host, args.port, data_dir, session_path)
+    try:
+        ensure_data_dirs(data_dir)
+        return _start_service(args.host, args.port, data_dir, session_path)
+    except PermissionError as exc:
+        print(f"Cannot start reader: {exc}. Check local permissions for {args.host} and {data_dir}.", file=sys.stderr)
+        return 1
 
 
 def _start_service(host: str, preferred_port: int, data_dir: Path, session_path: Path) -> int:
@@ -48,7 +52,17 @@ def _start_service(host: str, preferred_port: int, data_dir: Path, session_path:
     server_python = _resolve_server_python(data_dir)
     command = [server_python, str(server_script), "--host", host, "--port", str(port), "--data-dir", str(data_dir)]
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    process = subprocess.Popen(command, cwd=str(Path(__file__).resolve().parents[1]), creationflags=creationflags)
+    # Codex captures the launcher's output. Inheriting its pipes keeps the
+    # command open until the server exits and mixes Flask logs into the URL.
+    process = subprocess.Popen(
+        command,
+        cwd=server_script.parents[1],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=os.name != "nt",
+        creationflags=creationflags,
+    )
     for _ in range(40):
         if _status_ok(url):
             write_json(session_path, {"url": url, "pid": process.pid, "port": port, "startedAt": int(time.time())})
@@ -57,6 +71,9 @@ def _start_service(host: str, preferred_port: int, data_dir: Path, session_path:
         if process.poll() is not None:
             break
         time.sleep(0.25)
+    if process.poll() is None:
+        process.terminate()
+        process.wait(timeout=5)
     print(f"Failed to start Codex Loaf Reader at {url}", file=sys.stderr)
     return 1
 
@@ -152,6 +169,8 @@ def _find_port(host: str, preferred: int) -> int:
             try:
                 sock.bind((host, port))
                 return port
+            except PermissionError:
+                raise
             except OSError:
                 continue
     raise RuntimeError("No available local port")

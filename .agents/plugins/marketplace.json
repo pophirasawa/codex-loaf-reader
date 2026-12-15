@@ -1,0 +1,11 @@
+{
+  "name": "loaf-reader",
+  "interface": { "displayName": "Loaf Reader" },
+  "plugins": [
+    {
+      "name": "codex-loaf-reader",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" }
+    }
+  ]
+}

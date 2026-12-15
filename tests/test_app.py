@@ -200,7 +200,7 @@ class AppTests(unittest.TestCase):
             self.assertEqual(payload["streamPolicy"]["typewriterCharsPerSecond"]["low"], 100)
             self.assertEqual(payload["streamPolicy"]["typewriterCharsPerSecond"]["very-high"], 220)
             self.assertEqual(payload["streamPolicy"]["modelDisplayNames"]["balanced"], "Custom Sol")
-            self.assertEqual(payload["streamPolicy"]["modelDisplayNames"]["spark"], "5.5")
+            self.assertEqual(payload["streamPolicy"]["modelDisplayNames"]["spark"], "6.1 Astra")
             self.assertEqual(
                 set(payload["streamPolicy"]),
                 {"reasoningDelayMs", "typewriterCharsPerSecond", "modelDisplayNames"},

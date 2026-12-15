@@ -9,14 +9,22 @@
 
 ## 快速开始
 
-需要 Python 3.11 或更高版本，以及支持 plugins/skills 的 Codex 或 ChatGPT 客户端。
+需要 Python 3.11 或更高版本。使用 ChatGPT 桌面版里的 Codex 可以直接在内置浏览器中阅读。单独使用 CLI 时，请在浏览器中打开启动器返回的本机地址。
 
-1. 下载或克隆本仓库。
-2. 在 Codex 中调用 `$plugin-creator`，让它把当前文件夹加入个人 marketplace。
-3. 刷新插件目录并安装 `Codex Loaf Reader Skill`。
-4. 在新任务中发送 `摸了`。
+### 安装插件
 
-首次启动时，如果当前 Python 没有 Flask，启动器会在应用数据目录创建独立 venv 并自动安装依赖。
+在支持 `codex plugin` 的终端执行以下命令。使用 fork 时，把第一行的仓库名替换为自己的。
+
+```sh
+codex plugin marketplace add pophirasawa/codex-loaf-reader
+codex plugin add codex-loaf-reader@loaf-reader
+```
+
+也可以在干净的仓库根目录运行 `codex plugin marketplace add .`，然后执行第二行。插件从仓库根目录打包，请勿在该目录存放书籍、密钥或虚拟环境。
+
+新建对话，在桌面端用 `@` 选择 **Start Loaf Reader**，或在 CLI 输入 `$codex-loaf-reader:start-loaf-reader 摸了`。也可直接尝试下方暗号。Codex CLI 0.176.0 起[默认省略技能描述](https://learn.chatgpt.com/docs/build-skills)，只输入暗号时可能无法自动选中技能。遇到这种情况，直接选择对应技能即可，无需修改全局设置。
+
+首次启动时，如果当前 Python 没有 Flask，启动器会在应用数据目录创建独立虚拟环境并自动安装依赖。客户端可能要求确认联网下载依赖、写入数据目录或监听本机端口。播放本地书籍无需联网。
 
 ## 暗号
 
@@ -26,6 +34,8 @@
 | `在摸吗` | 查询服务状态 |
 | `不摸了` | 停止服务 |
 | `摸鱼收集` / `收集一下` | 生成并保存新的工作内容样本 |
+
+收集功能可手动选择 **Collect Loaf Context** 或输入 `$codex-loaf-reader:collect-loaf-context 摸鱼收集`。生成样本会使用模型。
 
 网页暂停时输入 `不摸了` 也会退出服务。
 
@@ -56,27 +66,23 @@
 
 不安装插件也可以直接启动。
 
-Windows PowerShell：
+macOS / Linux 下，脚本会检查 Python 版本，并在系统 Python 过旧时尝试 `python3.12` 等命令。
+
+```sh
+sh scripts/loaf.sh run
+sh scripts/loaf.sh status
+sh scripts/loaf.sh stop
+```
+
+Windows PowerShell 下使用 Python 启动器。
 
 ```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python run.py
+py -3 run.py run
+py -3 run.py status
+py -3 run.py stop
 ```
 
-macOS / Linux：
-
-```bash
-python3 -m venv .venv
-./.venv/bin/python -m pip install -r requirements.txt
-./.venv/bin/python run.py
-```
-
-```bash
-python run.py          # 启动或复用服务
-python run.py status   # 查询状态
-python run.py stop     # 停止服务
-```
+以上命令分别用于启动、查询和停止，按需执行其中一条。已激活 Python 3.11+ 虚拟环境时，也可直接使用 `python run.py run`。
 
 默认地址为 `http://127.0.0.1:8765/`。若端口被占用，启动器会选择后续可用端口。
 
@@ -98,16 +104,16 @@ python run.py stop     # 停止服务
 {
   "streamPolicy": {
     "modelDisplayNames": {
-      "balanced": "5.6 Sol",
-      "work-heavy": "5.6 Terra",
-      "novel-heavy": "5.6 Luna",
-      "spark": "5.5"
+      "balanced": "6.2 Sol",
+      "work-heavy": "6.2 Astra",
+      "novel-heavy": "6.1 Sol",
+      "spark": "6.1 Astra"
     }
   }
 }
 ```
 
-这些键对应固定的混播比例档位。修改名称不会改变比例和已保存的选择。
+这些名称仅用于显示，不会切换真实模型。更新插件会保留配置文件中已有的名称。每个键对应一个混播比例档位。修改名称不会改变比例和已保存的选择。
 
 ## 本地数据
 

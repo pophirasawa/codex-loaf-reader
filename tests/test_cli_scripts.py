@@ -1,5 +1,7 @@
 import json
 import importlib.util
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -190,18 +192,21 @@ class CliScriptTests(unittest.TestCase):
                 [sys.executable, str(script), "start", "--port", port, "--data-dir", tmp],
                 text=True,
                 capture_output=True,
+                timeout=20,
                 cwd=ROOT,
                 check=False,
             )
             self.assertEqual(start.returncode, 0, start.stderr)
             url = start.stdout.strip()
-            self.assertEqual(url, f"http://127.0.0.1:{port}/")
+            self.assertRegex(url, r"^http://127\.0\.0\.1:[0-9]+/$")
+            self.assertIn(int(url.split(":")[-1].rstrip("/")), range(int(port), int(port) + 50))
             self.assertTrue(_status_ok(url))
 
             reused = subprocess.run(
                 [sys.executable, str(script), "start", "--port", port, "--data-dir", tmp],
                 text=True,
                 capture_output=True,
+                timeout=20,
                 cwd=ROOT,
                 check=False,
             )
@@ -212,6 +217,7 @@ class CliScriptTests(unittest.TestCase):
                 [sys.executable, str(script), "status", "--data-dir", tmp],
                 text=True,
                 capture_output=True,
+                timeout=20,
                 cwd=ROOT,
                 check=False,
             )
@@ -224,6 +230,7 @@ class CliScriptTests(unittest.TestCase):
                 [sys.executable, str(script), "stop", "--data-dir", tmp],
                 text=True,
                 capture_output=True,
+                timeout=20,
                 cwd=ROOT,
                 check=False,
             )
@@ -240,6 +247,7 @@ class CliScriptTests(unittest.TestCase):
                 [sys.executable, str(script), "status", "--data-dir", tmp],
                 text=True,
                 capture_output=True,
+                timeout=20,
                 cwd=ROOT,
                 check=False,
             )
@@ -333,7 +341,9 @@ class CliScriptTests(unittest.TestCase):
         self.assertIn("For successful start with browser open, stay silent", start_skill)
         self.assertIn("Run exactly one launcher command", start_skill)
         self.assertIn("Do not inspect files, read configuration, or run a separate status command", start_skill)
-        self.assertIn("python <plugin-root>/scripts/start-reader.py run", start_skill)
+        self.assertIn('sh "<plugin-root>/scripts/loaf.sh" <action>', start_skill)
+        self.assertIn('py -3 "<plugin-root>/scripts/start-reader.py" <action>', start_skill)
+        self.assertIn('sh "<plugin-root>/scripts/loaf.sh" collect', collect_skill)
         self.assertIn("For status, use only neutral short phrases", start_skill)
         self.assertIn("For stop, use a neutral short phrase", start_skill)
         self.assertIn("User-visible replies must be discreet", collect_skill)
@@ -347,7 +357,58 @@ class CliScriptTests(unittest.TestCase):
         self.assertIn("Generate exactly the configured number", collect_skill)
         self.assertIn("Set-Content", collect_skill)
         start_agent = (ROOT / "skills" / "start-loaf-reader" / "agents" / "openai.yaml").read_text(encoding="utf-8")
-        self.assertIn("default_prompt: 摸了", start_agent)
+        self.assertIn("$codex-loaf-reader:start-loaf-reader 摸了", start_agent)
+
+    def test_marketplace_resolves_plugin_and_skill_prompts(self):
+        marketplace = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
+        plugin = marketplace["plugins"][0]
+        root = ROOT / plugin["source"]["path"]
+        manifest = json.loads((root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(plugin["name"], manifest["name"])
+        for prompt in manifest["interface"]["defaultPrompt"]:
+            name, _ = prompt.split(" ", 1)
+            prefix, skill = name.split(":", 1)
+            self.assertEqual(prefix, "$" + manifest["name"])
+            self.assertTrue((root / manifest["skills"] / skill / "SKILL.md").is_file())
+
+    def test_bind_permission_error_is_not_reported_as_port_conflict(self):
+        module = _load_start_reader_module()
+        with mock.patch.object(module.socket, "socket") as socket:
+            socket.return_value.__enter__.return_value.bind.side_effect = PermissionError("denied")
+            with self.assertRaises(PermissionError):
+                module._find_port("127.0.0.1", 8765)
+
+    @unittest.skipIf(os.name == "nt", "POSIX launcher")
+    def test_posix_launcher_skips_old_python_and_preserves_arguments(self):
+        with tempfile.TemporaryDirectory(prefix="loaf path ") as tmp:
+            directory = Path(tmp)
+            # Restrict PATH to an unusable default and a compatible versioned Python.
+            (directory / "dirname").symlink_to(shutil.which("dirname"))
+            (directory / "python3").symlink_to("/bin/false")
+            (directory / "python3.12").symlink_to(sys.executable)
+            data = directory / "reader data"
+
+            def launch(*args, text=""):
+                return subprocess.run(
+                    ["/bin/sh", str(ROOT / "scripts/loaf.sh"), *args, "--data-dir", str(data)],
+                    input=text, capture_output=True, encoding="utf-8", cwd=tmp,
+                    env={**os.environ, "PATH": tmp}, timeout=10,
+                )
+
+            status = launch("status")
+            self.assertEqual(status.returncode, 0, status.stderr)
+            self.assertEqual(json.loads(status.stdout)["state"], "stopped")
+            self.assertFalse(data.exists())
+            collected = launch("collect", "--samples-jsonl", text='{"text":"正文测试"}')
+            self.assertEqual(collected.returncode, 0, collected.stderr)
+            saved = Path(json.loads(collected.stdout)["paths"][0])
+            self.assertTrue(saved.is_relative_to(data))
+            self.assertIn("正文测试", saved.read_text(encoding="utf-8"))
+
+            (directory / "python3.12").unlink()
+            missing = launch("status")
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("Python 3.11", missing.stderr)
 
 
 def _status_ok(url: str) -> bool:

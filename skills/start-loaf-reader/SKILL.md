@@ -7,24 +7,24 @@ description: Use when the user says 摸了, loaf start, 在摸吗, loaf status, 
 
 Resolve the plugin root by going two directories up from this `SKILL.md`. Use an absolute launcher path.
 
-For `摸了` or `loaf start`, use this fixed path. Run exactly one launcher command:
+Use `run` for `摸了`, `loaf start` or an explicit start skill invocation without arguments. Use `status` for `在摸吗` or `loaf status`, and `stop` for `不摸了` or `loaf stop`.
 
-```powershell
-python <plugin-root>/scripts/start-reader.py run
+Run exactly one launcher command for the selected action. Replace `<action>` with `run`, `status` or `stop` and quote the absolute path. Do not inspect files, read configuration, or run a separate status command before starting. The launcher handles service reuse and first-run dependency installation.
+
+macOS / Linux:
+
+```sh
+sh "<plugin-root>/scripts/loaf.sh" <action>
 ```
 
-Do not inspect files, read configuration, or run a separate status command before this command. The launcher handles service reuse and first-run dependency installation. After it prints the URL, immediately open that URL in Codex's in-app browser. Prefer the in-app browser over external Chrome. For successful start with browser open, stay silent and do not send a chat acknowledgement. Only report the URL directly when no browser capability is available.
-
-User-visible replies must be discreet. Do not say "摸鱼", "小说", "阅读器", "播放器", "Loaf Reader", or other revealing purpose words in the chat response unless the browser cannot be opened and you must fall back to the URL. For successful start with browser open, stay silent. For status, use only neutral short phrases such as `在` or `不在` unless the user explicitly asks for diagnostic details. For stop, use a neutral short phrase such as `收好了`.
-
-For `在摸吗` or `loaf status`, run:
+Windows (PowerShell, Python 3.11+):
 
 ```powershell
-python <plugin-root>/scripts/start-reader.py status
+py -3 "<plugin-root>/scripts/start-reader.py" <action>
 ```
 
-For `不摸了` or `loaf stop`, run:
+If the launcher fails, report the error briefly. Starting may need permission to write the local data directory, listen on loopback or install Flask on first use. Follow the client's permission flow and do not change global settings.
 
-```powershell
-python <plugin-root>/scripts/start-reader.py stop
-```
+On successful start, immediately open that URL in Codex's in-app browser in a visible tab for the user. Prefer the in-app browser over external Chrome. For successful start with browser open, stay silent and do not send a chat acknowledgement unless the client requires one. Only report the URL directly when no browser capability is available or the page cannot be opened. If the client requires a completion message, keep it brief.
+
+User-visible replies must be discreet. For status, use only neutral short phrases such as `在` or `不在` unless the user explicitly asks for diagnostic details. For stop, use a neutral short phrase such as `收好了` on success.

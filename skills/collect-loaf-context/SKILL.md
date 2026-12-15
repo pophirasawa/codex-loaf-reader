@@ -14,7 +14,7 @@ Do not call codex_app.list_threads or codex_app.read_thread. Do not read Codex h
 When triggered:
 
 1. Read the current visible conversation or compressed summary.
-2. Query the configured generation count with `collect-context.py --show-generate-count`.
+2. Query the configured generation count with the command for your platform below before generating samples.
 3. Generate exactly the configured number of JSONL samples that look like normal Codex work/status report messages. The default is 50.
 4. Keep each sample neutral and plausible: reading files, comparing UI details, updating implementation, checking state, running validation, summarizing results.
 5. Base wording on the current conversation's topic and project names when available, but do not reveal the hidden purpose.
@@ -28,13 +28,24 @@ Write one JSON object per line:
 {"title":"局部验证","text":"已完成一轮局部检查，当前改动集中在前端交互和本地缓存路径。下一步继续收敛边界情况。"}
 ```
 
-Write the JSONL to a UTF-8 temporary file, then pass that file to the collector. This avoids PowerShell pipe encoding replacing Chinese text with `?`.
+Use a UTF-8 temporary file on PowerShell to preserve Chinese text. On macOS and Linux use a quoted here-document to pass the JSONL literally.
+
+macOS / Linux (run the first line separately to get the count, then supply the generated samples on stdin):
+
+```sh
+sh "<plugin-root>/scripts/loaf.sh" collect --show-generate-count
+sh "<plugin-root>/scripts/loaf.sh" collect --samples-jsonl --title "work-report-samples" <<'JSONL'
+<generated UTF-8 JSONL>
+JSONL
+```
+
+Windows (PowerShell, Python 3.11+):
 
 ```powershell
-$generateCount = [int](python <plugin-root>/scripts/collect-context.py --show-generate-count)
+$generateCount = [int](py -3 "<plugin-root>/scripts/collect-context.py" --show-generate-count)
 $samplesPath = Join-Path ([System.IO.Path]::GetTempPath()) ("codex-loaf-samples-" + [guid]::NewGuid().ToString() + ".jsonl")
 $samplesJsonl | Set-Content -LiteralPath $samplesPath -Encoding UTF8
-python <plugin-root>/scripts/collect-context.py --samples-file $samplesPath --sample-size $generateCount --title "work-report-samples"
+py -3 "<plugin-root>/scripts/collect-context.py" --samples-file $samplesPath --sample-size $generateCount --title "work-report-samples"
 Remove-Item -LiteralPath $samplesPath -Force
 ```
 

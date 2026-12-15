@@ -51,14 +51,14 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(policy["collectPoolMaxItems"], 50)
         self.assertEqual(policy["modelMixRatios"]["balanced"], {"fake": 3, "book": 2})
         self.assertEqual(policy["modelDisplayNames"]["balanced"], "Custom Sol")
-        self.assertEqual(policy["modelDisplayNames"]["spark"], "5.5")
+        self.assertEqual(policy["modelDisplayNames"]["spark"], "6.1 Astra")
         self.assertEqual(
             DEFAULT_CONFIG["streamPolicy"]["modelDisplayNames"],
             {
-                "balanced": "5.6 Sol",
-                "work-heavy": "5.6 Terra",
-                "novel-heavy": "5.6 Luna",
-                "spark": "5.5",
+                "balanced": "6.2 Sol",
+                "work-heavy": "6.2 Astra",
+                "novel-heavy": "6.1 Sol",
+                "spark": "6.1 Astra",
             },
         )
 
