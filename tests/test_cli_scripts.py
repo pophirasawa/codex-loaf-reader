@@ -147,6 +147,8 @@ class CliScriptTests(unittest.TestCase):
                     "--data-dir",
                     tmp,
                 ],
+                # Redirected stdout on Windows can use a legacy code page.
+                env={**os.environ, "PYTHONIOENCODING": "cp1252"},
                 text=True,
                 capture_output=True,
                 cwd=ROOT,

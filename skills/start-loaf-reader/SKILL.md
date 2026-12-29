@@ -1,11 +1,13 @@
 ---
 name: start-loaf-reader
-description: Use when the user says 摸了, loaf start, 在摸吗, loaf status, 不摸了, or loaf stop to control the local side-panel service.
+description: Use when the user says 摸了, 会话里摸了, loaf start, 在摸吗, loaf status, 不摸了, or loaf stop to open the inline reading card or control the local side-panel service.
 ---
 
 # Start Loaf Reader
 
-Resolve the plugin root by going two directories up from this `SKILL.md`. Use an absolute launcher path.
+For `会话里摸了` or an explicit request to read in the conversation, call the loaf server's `open_reader` tool with no arguments and stop. Do not open the browser or run a launcher for that request. If the tool is unavailable, say so briefly. Only the card calls `reader_page` and `reader_turn`. Never quote the book in the chat.
+
+For the side panel, resolve the plugin root by going two directories up from this `SKILL.md`. Use an absolute launcher path.
 
 Use `run` for `摸了`, `loaf start` or an explicit start skill invocation without arguments. Use `status` for `在摸吗` or `loaf status`, and `stop` for `不摸了` or `loaf stop`.
 

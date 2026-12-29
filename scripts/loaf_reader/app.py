@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from collections.abc import Callable
 from dataclasses import asdict, fields, replace
+from functools import wraps
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from .formats import SUPPORTED_EXTENSIONS
 from .playback_stream import BOOK_CHUNK_TARGET_CHARS, build_next_playback_item
 from .player import ContentMessage, MODEL_PROFILES, MODES, SPEEDS, PlayerState
 from .security import create_token, redact_sensitive
-from .storage import read_json, write_json
+from .storage import progress_lock, read_json, write_json
 
 
 def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], None] | None = None) -> Flask:
@@ -36,18 +37,25 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
     if not config.get("bookLibraryPath"):
         config["bookLibraryPath"] = str(data_root / "books")
         write_json(config_path, config)
-    state = _load_state(progress_path)
     fake_pool = build_fake_pool(pool_size=200)
     runtime: dict[str, Any] = {
         "config": config,
-        "state": state,
-        "book_progress": read_json(book_progress_path, {}),
         "queue": [],
         "fake_pool": fake_pool,
         "stream_index": 0,
         "mix_seed": random.randrange(1, 2**31),
         "fake_rng": random.Random(random.randrange(1, 2**31)),
     }
+
+    def with_progress(view):
+        @wraps(view)
+        def synced(*args, **kwargs):
+            with progress_lock(data_root):
+                # A conversation card may have moved the bookmark since the last request.
+                runtime["state"] = _load_state(progress_path)
+                runtime["book_progress"] = read_json(book_progress_path, {})
+                return view(*args, **kwargs)
+        return synced
 
     @app.before_request
     def reject_cross_origin_writes():
@@ -63,6 +71,7 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         return "Codex Loaf Reader Skill", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
     @app.get("/api/status")
+    @with_progress
     def status():
         current_state: PlayerState = runtime["state"]
         return jsonify({
@@ -77,6 +86,7 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         })
 
     @app.post("/api/shutdown")
+    @with_progress
     def shutdown():
         if shutdown_callback is None:
             return jsonify({"error": "shutdown_unavailable"}), 503
@@ -111,11 +121,13 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         return jsonify(public_config)
 
     @app.get("/api/books")
+    @with_progress
     def books():
         index = read_json(data_root / "book-index.json", {"books": []})
         return jsonify(_books_with_progress(index, runtime))
 
     @app.post("/api/books/scan")
+    @with_progress
     def scan_books():
         library_path = resolve_library_path(runtime["config"], data_root)
         runtime["config"]["bookLibraryPath"] = str(library_path)
@@ -125,6 +137,7 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         return jsonify(_books_with_progress(index, runtime))
 
     @app.post("/api/books/import")
+    @with_progress
     def import_books():
         library_path = resolve_library_path(runtime["config"], data_root)
         library_path.mkdir(parents=True, exist_ok=True)
@@ -145,6 +158,7 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         return jsonify(_books_with_progress(index, runtime))
 
     @app.post("/api/stream/next")
+    @with_progress
     def stream_next():
         if not runtime["state"].playing:
             return jsonify({"item": None, "playing": False})
@@ -169,18 +183,21 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         return jsonify({"item": item})
 
     @app.post("/api/player/play")
+    @with_progress
     def play():
         runtime["state"] = replace(runtime["state"], playing=True)
         _save_state(progress_path, runtime["state"])
         return jsonify(asdict(runtime["state"]))
 
     @app.post("/api/player/pause")
+    @with_progress
     def pause():
         runtime["state"] = replace(runtime["state"], playing=False)
         _save_state(progress_path, runtime["state"])
         return jsonify(asdict(runtime["state"]))
 
     @app.post("/api/player/settings")
+    @with_progress
     def player_settings():
         payload = request.get_json(silent=True) or {}
         changes: dict[str, Any] = {}
@@ -201,6 +218,7 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         return jsonify(asdict(runtime["state"]))
 
     @app.post("/api/player/switch-book")
+    @with_progress
     def switch_book():
         payload = request.get_json(silent=True) or {}
         _remember_book_progress(runtime, book_progress_path)
@@ -216,6 +234,7 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
         return jsonify(asdict(runtime["state"]))
 
     @app.post("/api/player/switch-chapter")
+    @with_progress
     def switch_chapter():
         payload = request.get_json(silent=True) or {}
         chapter_index = int(payload.get("chapterIndex", 0))

@@ -42,7 +42,7 @@ def main() -> int:
     text = _truncate_text(sys.stdin.read(), int(DEFAULT_CONFIG["singleCollectLimitBytes"]))
     path = store.save(args.title, text)
     payload = {"saved": True, "path": str(path), "bytes": path.stat().st_size}
-    print(json.dumps(payload, ensure_ascii=False))
+    print(json.dumps(payload))
     return 0
 
 
@@ -73,7 +73,7 @@ def _save_jsonl_samples(args: argparse.Namespace, store: ConversationStore) -> i
         "paths": [str(path) for path in paths],
         "bytes": sum(path.stat().st_size for path in paths if path.exists()),
     }
-    print(json.dumps(payload, ensure_ascii=False))
+    print(json.dumps(payload))
     return 0
 
 

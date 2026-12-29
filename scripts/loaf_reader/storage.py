@@ -3,10 +3,27 @@
 import json
 import os
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from .security import redact_sensitive
+
+
+@contextmanager
+def progress_lock(root: Path):
+    """Serialize the sidebar and all MCP processes across each read/modify/write."""
+    # Use a separate file because write_json replaces the data files by rename.
+    with (root / ".progress.lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        # Closing the file releases the lock, including on exceptions.
+        yield
 
 
 def read_json(path: Path, default: Any) -> Any:

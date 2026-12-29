@@ -95,6 +95,18 @@ function clamp(value, min, max) {
 function makeIcon(name) {
   const node = document.createElement("span");
   node.className = `button-icon ${name}`;
+  if (name === "icon-hand") {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", "M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-4 0-6-3-10-9a1.6 1.6 0 0 1 2.5-2L8 14Z");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.7");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+    node.append(svg);
+  }
   node.setAttribute("aria-hidden", "true");
   return node;
 }
@@ -128,6 +140,7 @@ function setControlButton(button, iconName, text, withChevron = false) {
 
 function setModelSpeedButton() {
   elements.modelSpeedButton.replaceChildren();
+  elements.modelSpeedButton.title = modelTriggerLabel() + " " + reasoningTriggerLabel();
   elements.modelSpeedButton.append(makeIcon("icon-bolt"));
   const modelNode = document.createElement("span");
   modelNode.className = "button-label model-version-label";
@@ -140,7 +153,9 @@ function setModelSpeedButton() {
 
 function renderStaticIcons() {
   elements.addButton.replaceChildren(makeIcon("icon-plus"));
-  elements.micButton.replaceChildren(makeIcon("icon-mic"));
+  elements.appearance.title = label("appearance");
+  elements.jump.title = label("jump");
+  elements.jump.setAttribute("aria-label", label("jump"));
 }
 
 function renderSendButtonIcon() {
@@ -151,6 +166,7 @@ async function init() {
   bindElements();
   state.locale = chooseLocale();
   await loadLocale(state.locale);
+  setupAppearance();
   await loadConfig();
   await loadBooks();
   renderStaticIcons();
@@ -172,7 +188,9 @@ function bindElements() {
   elements.modelSpeedButton = $("model-speed-button");
   elements.stopButton = $("stop-button");
   elements.sendButton = $("send-button");
-  elements.micButton = $("mic-button");
+  elements.appearance = $("appearance");
+  elements.appearanceMenu = $("appearance-menu");
+  elements.jump = $("jump");
   elements.runIndicator = $("run-indicator");
   elements.modeMenu = $("mode-menu");
   elements.modelMenu = $("model-menu");
@@ -247,7 +265,59 @@ async function loadBooks() {
   }
 }
 
+function setupAppearance() {
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  const theme = $("theme");
+  const size = $("size");
+  document.documentElement.lang = state.locale;
+  $("theme-label").textContent = label("theme");
+  $("size-label").textContent = label("size");
+  for (const option of theme.options) option.textContent = label(option.value);
+  try {
+    theme.value = localStorage.getItem("loaf.scheme") || "auto";
+    if (!theme.value) theme.value = "auto";
+    size.value = localStorage.getItem("loaf.size") || "14";
+  } catch { /* Storage is optional in embedded browsers. */ }
+  function refresh() {
+    const root = document.documentElement;
+    root.dataset.theme = theme.value === "auto" ? (scheme.matches ? "dark" : "light") : theme.value;
+    root.style.setProperty("--body-size", size.value + "px");
+    $("size-value").value = size.value;
+    scheduleAutoScroll();
+  }
+  function save() {
+    refresh();
+    try {
+      localStorage.setItem("loaf.scheme", theme.value);
+      localStorage.setItem("loaf.size", size.value);
+    } catch { /* Keep the setting for this page. */ }
+  }
+  scheme.addEventListener("change", refresh);
+  theme.addEventListener("change", save);
+  size.addEventListener("input", save);
+  refresh();
+}
+
+let following = true;
+
 function bindEvents() {
+  elements.appearance.addEventListener("click", () => toggleMenu(elements.appearanceMenu, elements.appearance));
+  let lastScrollTop = 0;
+  elements.conversation.addEventListener("scroll", () => {
+    const { scrollTop, clientHeight, scrollHeight } = elements.conversation;
+    if (scrollHeight - scrollTop - clientHeight < 24) following = true;
+    else if (scrollTop < lastScrollTop) following = false;
+    lastScrollTop = scrollTop;
+    elements.jump.hidden = following;
+  });
+  elements.jump.addEventListener("click", () => {
+    following = true;
+    elements.jump.hidden = true;
+    scrollToBottom();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeMenus();
+  });
   elements.addButton.addEventListener("click", toggleBookMenu);
   elements.bookFileInput.addEventListener("change", () => importBooksFromInput(elements.bookFileInput));
   elements.bookDirectoryInput.addEventListener("change", () => importBooksFromInput(elements.bookDirectoryInput));
@@ -264,7 +334,7 @@ function bindEvents() {
   elements.sendButton.addEventListener("click", primaryAction);
   elements.input.addEventListener("input", updatePrimaryActionAvailability);
   elements.input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       primaryAction();
     }
@@ -275,6 +345,8 @@ function bindEvents() {
     }
   });
   window.addEventListener("resize", () => {
+    scheduleAutoScroll();
+    if (!elements.appearanceMenu.hidden) positionMenuNearButton(elements.appearanceMenu, elements.appearance);
     if (!elements.bookMenu.hidden) {
       positionMenuNearButton(elements.bookMenu, elements.addButton, "left");
     }
@@ -295,8 +367,8 @@ function bindEvents() {
 
 function renderThreadScaffold() {
   elements.conversation.replaceChildren();
-  addMessage("assistant", "Codex", label("sample.agent.opening"));
   addMessage("user", label("role.user"), label("sample.user"));
+  addMessage("assistant", "Codex", label("sample.agent.opening"));
   for (const key of initialAssistantMessageKeys) {
     addMessage("assistant", "Codex", label(key));
   }
@@ -345,6 +417,7 @@ function reasoningTriggerLabel() {
 }
 
 function syncControlLabels() {
+  elements.modeButton.setAttribute("aria-label", modeTriggerLabel());
   setControlButton(elements.modeButton, modeTriggerIcon(), modeTriggerLabel(), true);
   setModelSpeedButton();
   updatePlayingControls();
@@ -1038,6 +1111,9 @@ function toggleModelSpeedMenu() {
 }
 
 function closeMenus() {
+  elements.appearanceMenu.hidden = true;
+  elements.appearance.setAttribute("aria-expanded", "false");
+  restoreMenuPortal(elements.appearanceMenu);
   cancelModelFlyoutOpen();
   cancelModelFlyoutClose();
   cancelPlaybackSpeedFlyoutOpen();
@@ -1160,7 +1236,20 @@ function setMessageText(target, role, text) {
     return animationDone;
   }
   target.textContent = normalizedText;
+  styleInlineCode(target, normalizedText);
   return Promise.resolve();
+}
+
+function styleInlineCode(target, text) {
+  if (!target.matches(".assistant > div.message-body") || !text.includes("`")) return;
+  const parts = text.split(/`([^`\n]+)`/g);
+  target.replaceChildren(...parts.map((part, index) => {
+    if (index % 2 === 0) return document.createTextNode(part);
+    const code = document.createElement("code");
+    code.className = "inline-code";
+    code.textContent = part;
+    return code;
+  }));
 }
 
 function shouldAnimateMessageText(role, text) {
@@ -1182,12 +1271,13 @@ function animateMessageText(target, text) {
       settled = true;
       target.classList.remove("typing-text");
       target.textContent = finalText;
+      styleInlineCode(target, finalText);
       if (activeMessageAnimation?.target === target) {
         activeMessageAnimation = null;
       }
       resolve();
     };
-    activeMessageAnimation = { target, cancel: () => finish(target.textContent) };
+    activeMessageAnimation = { target, cancel: () => finish(target.closest(".book-block") ? text : target.textContent) };
     target.classList.add("typing-text");
     const step = (timestamp) => {
       if (settled) return;
@@ -1218,10 +1308,11 @@ function renderTypingFrame(target, text, visibleLength) {
 }
 
 function scheduleAutoScroll() {
-  window.requestAnimationFrame(scrollToBottom);
+  if (following) window.requestAnimationFrame(scrollToBottom);
 }
 
 function scrollToBottom() {
+  if (!following) return;
   elements.conversation.scrollTop = elements.conversation.scrollHeight;
 }
 
@@ -1385,7 +1476,7 @@ function disableComposerAfterShutdown() {
     elements.addButton,
     elements.modeButton,
     elements.modelSpeedButton,
-    elements.micButton,
+    elements.appearance,
     elements.sendButton,
   ]) {
     control.disabled = true;

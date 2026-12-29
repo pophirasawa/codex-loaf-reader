@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "loaf": {
+      "command": "sh",
+      "cwd": ".",
+      "args": ["scripts/loaf.sh", "inline"]
+    }
+  }
+}
