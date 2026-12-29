@@ -3,7 +3,10 @@
 set -eu
 script_dir=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
 script=start-reader.py
-if [ "${1:-}" = collect ]; then
+if [ "${1:-}" = inline ]; then
+    script=inline_reader.py
+    shift
+elif [ "${1:-}" = collect ]; then
     script=collect-context.py
     shift
 fi

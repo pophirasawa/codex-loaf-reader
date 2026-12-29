@@ -11,7 +11,7 @@ class WebAssetTests(unittest.TestCase):
         html = (WEB / "index.html").read_text(encoding="utf-8")
         for element_id in [
             "conversation", "composer", "mode-button", "model-speed-button",
-            "stop-button", "send-button", "mic-button", "run-indicator",
+            "stop-button", "send-button", "appearance", "run-indicator",
             "book-menu", "book-file-input", "book-directory-input", "playback-speed-menu",
         ]:
             self.assertIn(f'id="{element_id}"', html)
@@ -72,7 +72,7 @@ class WebAssetTests(unittest.TestCase):
         self.assertIn("sample.agent.opening", script)
         self.assertIn("initialAssistantMessageKeys", script)
         self.assertIn('addMessage("assistant", "Codex", label("sample.agent.opening"))', script)
-        self.assertLess(
+        self.assertGreater(
             script.index('addMessage("assistant", "Codex", label("sample.agent.opening"))'),
             script.index('addMessage("user", label("role.user"), label("sample.user"))'),
         )
@@ -99,7 +99,7 @@ class WebAssetTests(unittest.TestCase):
         script = (WEB / "app.js").read_text(encoding="utf-8")
         self.assertIn("send-button playing", script)
         self.assertIn("run-indicator", css)
-        self.assertIn("mic-button", css)
+        self.assertIn("appearance", css)
         self.assertNotIn("preview-card", css)
         self.assertIn("send-button.playing", css)
 
@@ -121,7 +121,7 @@ class WebAssetTests(unittest.TestCase):
         css = (WEB / "styles.css").read_text(encoding="utf-8")
         self.assertIn("scrollbar-width: thin", css)
         self.assertIn(".conversation::-webkit-scrollbar", css)
-        for icon_class in ["icon-plus", "icon-hand", "icon-shield", "icon-gear", "icon-bolt", "icon-mic", "icon-send-arrow"]:
+        for icon_class in ["icon-plus", "icon-hand", "icon-shield", "icon-gear", "icon-bolt", "icon-send-arrow"]:
             self.assertIn(icon_class, css)
         self.assertIn("function makeIcon", script)
         self.assertIn("setControlButton(elements.modeButton, modeTriggerIcon()", script)
@@ -148,12 +148,12 @@ class WebAssetTests(unittest.TestCase):
         self.assertIn("transform: translateX(-50%) rotate(45deg);", arrow_head)
         self.assertIn("border-top: 2px solid currentColor;", arrow_head)
         self.assertIn("border-left: 2px solid currentColor;", arrow_head)
-    def test_codex_font_scale_is_slightly_smaller(self):
+    def test_codex_font_scale_is_adjustable(self):
         css = (WEB / "styles.css").read_text(encoding="utf-8")
-        self.assertIn("font: 12px/1.5", css)
+        self.assertIn("--body-size: 14px;", css)
         self.assertIn("font-size: 10px;", css)
         self.assertIn("font-size: 12px;", css)
-        self.assertNotIn("font: 13px/1.5", css)
+        self.assertIn("font: 13px/1.5 -apple-system", css)
 
     def test_model_speed_control_is_single_combined_popover(self):
         html = (WEB / "index.html").read_text(encoding="utf-8")
@@ -509,8 +509,8 @@ class WebAssetTests(unittest.TestCase):
         self.assertIn(".message-body.book-code-block", css)
         self.assertIn(".message-body.book-plain-block", css)
         self.assertIn(".message-body.book-code-block code", css)
-        self.assertIn("border-top: 1px solid var(--book-divider);", css)
-        self.assertIn("line-height: 1.34;", css)
+        self.assertIn("font-size: var(--body-size);", css)
+        self.assertIn("line-height: 1.65;", css)
 
     def test_right_chevron_uses_centered_pseudo_element(self):
         css = (WEB / "styles.css").read_text(encoding="utf-8")
@@ -539,9 +539,9 @@ class WebAssetTests(unittest.TestCase):
 
     def test_zoom_compact_breakpoints_protect_composer_controls(self):
         css = (WEB / "styles.css").read_text(encoding="utf-8")
-        self.assertIn("@media (max-width: 360px)", css)
-        self.assertIn(".run-indicator:not(.active)", css)
-        self.assertIn(".mic-button {\n    display: none;", css)
+        self.assertIn("@media (max-width: 380px)", css)
+        self.assertIn(".run-indicator.active", css)
+        self.assertIn(".pill-button .button-label {\n    display: none;", css)
         self.assertIn("@media (max-height: 520px)", css)
         self.assertIn("height: 38px;", css)
     def test_thread_scroll_container_is_viewport_bounded(self):
@@ -611,12 +611,12 @@ class WebAssetTests(unittest.TestCase):
         self.assertIn("@keyframes typing-latest-char-reveal", css)
         self.assertIn("@keyframes typing-caret", css)
 
-    def test_latest_character_reveal_and_plain_book_divider_are_distinct(self):
+    def test_plain_book_matches_conversation(self):
         css = (WEB / "styles.css").read_text(encoding="utf-8")
-        self.assertIn("--book-divider:", css)
+        self.assertNotIn("--book-divider:", css)
         plain = css.split(".message-body.book-plain-block {", 1)[1].split("}", 1)[0]
-        self.assertIn("border-top: 1px solid var(--book-divider);", plain)
-        self.assertIn("border-bottom: 1px solid var(--book-divider);", plain)
+        self.assertIn("font: inherit;", plain)
+        self.assertNotIn("border", plain)
         latest = css.split(".typing-latest-char {", 1)[1].split("}", 1)[0]
         self.assertIn("typing-latest-char-reveal 180ms ease-out both", latest)
         self.assertIn("@keyframes typing-latest-char-reveal", css)

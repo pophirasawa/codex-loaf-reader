@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地阅读</title>
+<style>
+  :root { color-scheme:light dark; }
+  body {
+    margin:0; padding:12px 16px;
+    font:var(--font-text-md-size,14px)/1.75 var(--font-sans,-apple-system,system-ui,sans-serif);
+    background:var(--color-background-primary,light-dark(#fff,#181818));
+    color:var(--color-text-primary,light-dark(#0d0d0d,#fff));
+  }
+  header, footer { display:flex; align-items:center; gap:8px; font-size:13px;
+    color:var(--color-text-secondary,light-dark(#666,#aaa)); }
+  header { justify-content:space-between; }
+  #chapter { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #notice { margin: 0 0 8px; font-size: 13px; }
+  #position { flex:none; font-variant-numeric:tabular-nums; }
+  article { white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0; max-height:20em; overflow:auto; }
+  footer { flex-wrap:wrap; border-top:1px solid var(--color-border-tertiary, #8883); padding-top:10px; }
+  button { white-space:nowrap; border:0; color:inherit; background:transparent; font:inherit; padding:3px 8px;
+    cursor:pointer; border-radius:var(--border-radius-md,8px); }
+  button:hover { background:var(--color-background-secondary,#8882); }
+  button:disabled { opacity:.4; cursor:default; }
+  #next { margin-left:auto; }
+  @media(max-width:360px) { body { padding:8px; } footer { gap:1px; } button { padding:4px; font-size:12px; } }
+</style>
+<header><span id="chapter">本地阅读</span><span id="position"></span></header>
+<article id="text" aria-live="polite">正在连接本地书库…</article>
+<div id="notice" role="status" hidden></div>
+<footer>
+  <button id="prev" disabled>← 上一段</button>
+  <button id="home" title="读取会话和侧栏共用的最新位置">同步书签</button>
+  <button id="reveal" hidden>显示整段</button>
+  <button id="next" disabled>下一段 →</button>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const send = msg => parent.postMessage({jsonrpc:"2.0", ...msg}, "*");
+const tokens = ["--font-sans", "--font-text-md-size", "--color-background-primary",
+  "--color-background-secondary", "--color-text-primary", "--color-text-secondary",
+  "--color-border-tertiary", "--border-radius-md"];
+function syncStyle(context = {}) {
+  const root = document.documentElement.style;
+  if (["light","dark"].includes(context.theme)) root.colorScheme = context.theme;
+  const vars = context.styles?.variables;
+  if (!vars) return;
+  for (const key of tokens) {
+    if (typeof vars[key] === "string") root.setProperty(key, vars[key]);
+  }
+}
+let sequence = 1, current, timer, connected = false;
+function fail(message) {
+  $("notice").textContent = message || (current
+    ? "未能确认进度，请点「同步书签」重试。"
+    : "暂时无法读取，请先在侧栏选一本本地书。");
+  $("notice").hidden = false;
+  if (current) showText(current.text);
+  else $("text").textContent = "";
+  $("home").disabled = false;
+}
+let animation;
+function showText(text) {
+  cancelAnimationFrame(animation);
+  $("reveal").hidden = true;
+  $("text").textContent = text;
+}
+function stream(text) {
+  showText("");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return showText(text);
+  const chars = Array.from(text);
+  // Reserve the full paragraph height so the navigation stays still while typing.
+  const visible = document.createTextNode("");
+  const tail = document.createElement("span");
+  tail.style.visibility = "hidden";
+  tail.setAttribute("aria-hidden", "true");
+  tail.textContent = text;
+  $("text").replaceChildren(visible, tail);
+  const start = performance.now();
+  $("reveal").hidden = false;
+  $("reveal").onclick = () => showText(text);
+  function step(now) {
+    const length = Math.ceil((now - start) / 20);
+    if (length >= chars.length) return showText(text);
+    visible.data = chars.slice(0, length).join("");
+    tail.textContent = chars.slice(length).join("");
+    animation = requestAnimationFrame(step);
+  }
+  animation = requestAnimationFrame(step);
+}
+function load(step) {
+  $("notice").hidden = true;
+  cancelAnimationFrame(animation);
+  $("reveal").hidden = true;
+  clearTimeout(timer);
+  $("prev").disabled = $("next").disabled = $("home").disabled = true;
+  timer = setTimeout(fail, 12000);
+  if (!connected) {
+    send({id:1, method:"ui/initialize", params:{protocolVersion:"2026-01-26",
+      appInfo:{name:"loaf",version:"0.2.3"},appCapabilities:{}}});
+    return;
+  }
+  const params = step === undefined
+    ? {name:"reader_page", arguments:{}}
+    : {name:"reader_turn", arguments:{bookId:current.bookId, fromPage:current.page, step}};
+  send({id:++sequence, method:"tools/call", params});
+}
+$("prev").onclick = () => load(-1);
+$("next").onclick = () => load(1);
+$("home").onclick = () => load();
+window.addEventListener("message", event => {
+  const m = event.data;
+  if (event.source !== parent || m?.jsonrpc !== "2.0") return;
+  if (m.method === "ui/notifications/host-context-changed") return syncStyle(m.params);
+  if (m.method === "ui/resource-teardown") {
+    clearTimeout(timer);
+    send({id:m.id, result:{}});
+    return;
+  }
+  if (m.method || m.id !== sequence) return;
+  clearTimeout(timer);
+  if (m.error || m.result?.isError) return fail();
+  if (!connected) {
+    connected = true;
+    syncStyle(m.result?.hostContext);
+    send({method:"ui/notifications/initialized", params:{}});
+    load();
+    return;
+  }
+  const data = m.result?._meta?.reader;
+  if (data?.conflict === "changed") return fail("其他窗口更新了进度，请点「同步书签」。");
+  if (data?.conflict === "playing") return fail("请先暂停侧栏播放，再点「同步书签」。");
+  if (!data?.bookId || !Number.isInteger(data.page)) return fail();
+  $("notice").hidden = true;
+  current = data;
+  $("chapter").textContent = data.title;
+  $("position").textContent = "已保存 · " + (data.page + 1) + " / " + data.count;
+  stream(data.text);
+  $("text").scrollTop = 0;
+  $("prev").disabled = data.page === 0;
+  $("next").disabled = data.page + 1 >= data.count;
+  $("home").disabled = false;
+});
+new ResizeObserver(() => {
+  if (connected) send({method:"ui/notifications/size-changed",params:{
+    height:Math.ceil(document.body.getBoundingClientRect().height)}});
+}).observe(document.body);
+load();
+</script>
+</html>

@@ -37,9 +37,16 @@
   "status.unavailable": "服务不可用。",
   "shutdown.done": "Good Bye~",
   "role.user": "You",
-  "sample.agent.opening": "我先检查库存补货规则引擎的变更，重点看规则命中、批次推进和失败重试是否互相覆盖。",
+  "sample.agent.opening": "我先看阈值怎么算，再沿着失败重试的路径查一遍，确认同一批次会不会重复下单。",
   "sample.user": "帮我检查库存补货规则引擎的阈值计算和重试逻辑。",
-  "sample.assistant.audit": "当前检查的是库存补货规则引擎，核心公式是 `stock_min = max(daily_avg * lead_time, safety_floor)`，需要确认批次快照稳定。",
-  "sample.assistant.verify": "第一轮看起来风险在重试游标，需要确认 `retry_count <= 3` 时不会重复提交。",
-  "thinking": "正在思考"
+  "sample.assistant.audit": "补货阈值取预计消耗量和安全库存中较大的值，计算公式是 `stock_min = max(daily_avg * lead_time, safety_floor)`。",
+  "sample.assistant.verify": "还有一个边界情况需要验证。如果订单已经提交，但写回批次状态时超时，下一次重试能识别出这笔订单吗？",
+  "thinking": "正在思考",
+  "jump": "回到底部",
+  "appearance": "外观",
+  "theme": "主题",
+  "auto": "跟随系统",
+  "light": "浅色",
+  "dark": "深色",
+  "size": "字号"
 }

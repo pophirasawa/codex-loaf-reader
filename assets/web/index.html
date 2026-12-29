@@ -10,6 +10,9 @@
   <main class="app-shell">
     <section id="conversation" class="conversation" aria-live="polite"></section>
     <section id="composer" class="composer" aria-label="Composer">
+      <button id="jump" class="icon-button" type="button" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+      </button>
       <textarea id="prompt-input" class="prompt-input" rows="1" autocomplete="off" spellcheck="false"></textarea>
       <div class="composer-bar">
         <div class="composer-left">
@@ -32,7 +35,13 @@
             <div id="speed-menu" class="menu" hidden></div>
             <div id="playback-speed-menu" class="menu" hidden></div>
           </div>
-          <button id="mic-button" class="mic-button" type="button" aria-label="Voice" title="Voice"><span class="button-icon icon-mic" aria-hidden="true"></span></button>
+          <div class="menu-wrap">
+            <button id="appearance" class="icon-button" type="button" aria-expanded="false" aria-controls="appearance-menu">Aa</button>
+            <div id="appearance-menu" class="menu" hidden>
+              <label><span id="theme-label"></span><select id="theme"><option value="auto"></option><option value="light"></option><option value="dark"></option></select></label>
+              <label><span id="size-label"></span><input type="range" min="12" max="20" value="14" id="size"><output for="size" id="size-value"></output></label>
+            </div>
+          </div>
           <button id="stop-button" class="ghost-button" type="button" hidden>Stop</button>
           <button id="send-button" class="send-button" type="button" title="Send"><span class="button-icon icon-send-arrow" aria-hidden="true"></span></button>
         </div>
