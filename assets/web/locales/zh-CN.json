@@ -48,5 +48,21 @@
   "auto": "跟随系统",
   "light": "浅色",
   "dark": "深色",
-  "size": "字号"
+  "size": "字号",
+  "sidebar.title": "摘要",
+  "sidebar.open": "展开摘要",
+  "sidebar.close": "收起摘要",
+  "sidebar.filterHideEmpty": "隐藏空项",
+  "sidebar.filterShowAll": "显示空项",
+  "sidebar.section.current": "定时任务",
+  "sidebar.section.sources": "来源",
+  "sidebar.addSource": "添加来源",
+  "sidebar.current.empty": "暂无进行中的任务",
+  "sidebar.sources.empty": "暂无来源",
+  "sidebar.search.placeholder": "筛选来源",
+  "sidebar.search.empty": "没有匹配的来源",
+  "sidebar.viewAll": "查看全部",
+  "sidebar.showLess": "收起列表",
+  "sidebar.loadMore": "显示更多",
+  "sidebar.switched": "已切换，发送后从此处继续"
 }

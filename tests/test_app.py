@@ -628,6 +628,47 @@ class AppTests(unittest.TestCase):
             self.assertEqual(status["chapterIndex"], 1)
             self.assertEqual(status["paragraphIndex"], 1)
 
+    def test_switch_chapter_clamps_to_book_bounds_and_persists_progress(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            library = root / "library"
+            library.mkdir()
+            (library / "story.txt").write_text(
+                "Chapter 1\nFirst.\n\nChapter 2\nSecond.\n\nChapter 3\nThird.",
+                encoding="utf-8",
+            )
+            data_dir = root / "data"
+            app = create_app(data_dir)
+            client = app.test_client()
+            client.post("/api/config", json={"bookLibraryPath": str(library)})
+            book_id = client.post("/api/books/scan").get_json()["books"][0]["id"]
+            client.post("/api/player/switch-book", json={"bookId": book_id})
+
+            switched = client.post("/api/player/switch-chapter", json={"chapterIndex": 1})
+            self.assertEqual(switched.status_code, 200)
+            self.assertEqual(switched.get_json()["chapter_index"], 1)
+            self.assertEqual(switched.get_json()["paragraph_index"], 0)
+
+            clamped_high = client.post("/api/player/switch-chapter", json={"chapterIndex": 999})
+            self.assertEqual(clamped_high.status_code, 200)
+            self.assertEqual(clamped_high.get_json()["chapter_index"], 2)
+
+            clamped_low = client.post("/api/player/switch-chapter", json={"chapterIndex": -5})
+            self.assertEqual(clamped_low.status_code, 200)
+            self.assertEqual(clamped_low.get_json()["chapter_index"], 0)
+
+            saved = json.loads((data_dir / "book-progress.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved[book_id], {"chapter_index": 0, "paragraph_index": 0})
+
+    def test_switch_chapter_rejects_non_integer_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(Path(tmp))
+            client = app.test_client()
+
+            for invalid in ["1", True, None, {}]:
+                response = client.post("/api/player/switch-chapter", json={"chapterIndex": invalid})
+                self.assertEqual(response.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -237,8 +237,24 @@ def create_app(data_dir: Path | None = None, shutdown_callback: Callable[[], Non
     @with_progress
     def switch_chapter():
         payload = request.get_json(silent=True) or {}
-        chapter_index = int(payload.get("chapterIndex", 0))
-        runtime["state"] = replace(runtime["state"], chapter_index=max(0, chapter_index), paragraph_index=0)
+        raw_index = payload.get("chapterIndex", 0)
+        if isinstance(raw_index, bool) or not isinstance(raw_index, int):
+            return _error("invalid_chapter", "chapterIndex must be an integer", 400)
+        chapter_index = max(0, raw_index)
+        active_book_id = runtime["state"].book_id
+        if active_book_id:
+            index = read_json(data_root / "book-index.json", {"books": []})
+            active_book = next(
+                (book for book in index.get("books", []) if book.get("id") == active_book_id),
+                None,
+            )
+            if active_book is not None:
+                chapters = list(active_book.get("chapters") or [])
+                if chapters:
+                    chapter_index = min(chapter_index, len(chapters) - 1)
+                else:
+                    chapter_index = 0
+        runtime["state"] = replace(runtime["state"], chapter_index=chapter_index, paragraph_index=0)
         _remember_book_progress(runtime, book_progress_path)
         _save_state(progress_path, runtime["state"])
         return jsonify(asdict(runtime["state"]))

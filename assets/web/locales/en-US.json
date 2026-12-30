@@ -48,5 +48,21 @@
   "auto": "System",
   "light": "Light",
   "dark": "Dark",
-  "size": "Text size"
+  "size": "Text size",
+  "sidebar.title": "Summary",
+  "sidebar.open": "Show summary",
+  "sidebar.close": "Hide summary",
+  "sidebar.filterHideEmpty": "Hide empty items",
+  "sidebar.filterShowAll": "Show empty items",
+  "sidebar.section.current": "Scheduled tasks",
+  "sidebar.section.sources": "Sources",
+  "sidebar.addSource": "Add source",
+  "sidebar.current.empty": "No active task",
+  "sidebar.sources.empty": "No sources",
+  "sidebar.search.placeholder": "Filter sources",
+  "sidebar.search.empty": "No matching sources",
+  "sidebar.viewAll": "View all",
+  "sidebar.showLess": "Show less",
+  "sidebar.loadMore": "Show more",
+  "sidebar.switched": "Updated; send to continue here"
 }

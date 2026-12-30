@@ -20,9 +20,18 @@ const state = {
   playbackDelay: null,
   books: [],
   currentBookId: null,
+  currentChapterIndex: 0,
   bookLibraryPath: "",
   bookSearchQuery: "",
   bookCopyFeedbackTimer: null,
+  summaryOpen: false,
+  summaryExpanded: false,
+  summaryHideEmpty: true,
+  summarySearchQuery: "",
+  summaryVisibleLimit: 120,
+  summaryShowFromStart: false,
+  summaryStatusTimer: null,
+  summaryStatusText: "",
 };
 
 const modelProfiles = ["balanced", "work-heavy", "novel-heavy", "spark"];
@@ -151,11 +160,76 @@ function setModelSpeedButton() {
   elements.modelSpeedButton.append(modelNode, reasoningNode, makeChevron());
 }
 
+function makeSummaryIcon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.7");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const shapes = {
+    panel: [
+      ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "3" }],
+      ["line", { x1: "15", y1: "4", x2: "15", y2: "20" }],
+    ],
+    sliders: [
+      ["line", { x1: "6", y1: "8", x2: "11", y2: "8" }],
+      ["circle", { cx: "15", cy: "8", r: "2" }],
+      ["line", { x1: "13", y1: "16", x2: "18", y2: "16" }],
+      ["circle", { cx: "9", cy: "16", r: "2" }],
+    ],
+    clock: [
+      ["circle", { cx: "12", cy: "12", r: "8.5" }],
+      ["path", { d: "M12 7.5v4.5l3 2" }],
+    ],
+    globe: [
+      ["circle", { cx: "12", cy: "12", r: "8.5" }],
+      ["path", { d: "M3.8 12h16.4M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17" }],
+    ],
+    doc: [
+      ["path", { d: "M7 4.5h7l4 4v11a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5.5 19.5v-13.5A1.5 1.5 0 0 1 7 4.5Z" }],
+      ["path", { d: "M14 4.5v4h4M9 13h6M9 16.5h4" }],
+    ],
+    nodes: [
+      ["circle", { cx: "6.5", cy: "16.5", r: "2.2" }],
+      ["circle", { cx: "17.5", cy: "7.5", r: "2.2" }],
+      ["path", { d: "M8.3 15.1 10.6 13a2.2 2.2 0 0 1 2.8 0l2.3-4.1" }],
+    ],
+    plus: [
+      ["path", { d: "M12 5v14M5 12h14" }],
+    ],
+  };
+  for (const [tag, attrs] of shapes[name] || shapes.doc) {
+    const el = document.createElementNS(svg.namespaceURI, tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      el.setAttribute(key, value);
+    }
+    svg.append(el);
+  }
+  return svg;
+}
+
 function renderStaticIcons() {
   elements.addButton.replaceChildren(makeIcon("icon-plus"));
   elements.appearance.title = label("appearance");
   elements.jump.title = label("jump");
   elements.jump.setAttribute("aria-label", label("jump"));
+  elements.sidebarOpenButton.replaceChildren(makeSummaryIcon("panel"));
+  elements.sidebarOpenButton.title = label("sidebar.open");
+  elements.sidebarOpenButton.setAttribute("aria-label", label("sidebar.open"));
+  elements.summaryFilterButton.replaceChildren(makeSummaryIcon("sliders"));
+  elements.summaryCloseButton.replaceChildren(makeSummaryIcon("panel"));
+  elements.summaryCloseButton.title = label("sidebar.close");
+  elements.summaryCloseButton.setAttribute("aria-label", label("sidebar.close"));
+  elements.summaryAddButton.replaceChildren(makeSummaryIcon("plus"));
+  elements.summaryAddButton.title = label("sidebar.addSource");
+  elements.summaryAddButton.setAttribute("aria-label", label("sidebar.addSource"));
+  elements.summaryTitle.textContent = label("sidebar.title");
+  elements.summaryCurrentHeading.textContent = label("sidebar.section.current");
+  elements.summarySourcesHeading.textContent = label("sidebar.section.sources");
+  elements.summarySearchInput.placeholder = label("sidebar.search.placeholder");
 }
 
 function renderSendButtonIcon() {
@@ -167,11 +241,13 @@ async function init() {
   state.locale = chooseLocale();
   await loadLocale(state.locale);
   setupAppearance();
+  setupSummarySidebar();
   await loadConfig();
   await loadBooks();
   renderStaticIcons();
   renderThreadScaffold();
   renderMenus();
+  renderSummarySidebar();
   bindEvents();
   await pausePlaybackOnInitialLoad();
   await refreshStatus({ allowPlaying: false });
@@ -196,6 +272,18 @@ function bindElements() {
   elements.modelMenu = $("model-menu");
   elements.speedMenu = $("speed-menu");
   elements.playbackSpeedMenu = $("playback-speed-menu");
+  elements.sidebarOpenButton = $("sidebar-open-button");
+  elements.summaryPanel = $("summary-panel");
+  elements.summaryTitle = $("summary-title");
+  elements.summaryFilterButton = $("summary-filter-button");
+  elements.summaryCloseButton = $("summary-close-button");
+  elements.summaryCurrentHeading = $("summary-current-heading");
+  elements.summaryCurrentItem = $("summary-current-item");
+  elements.summarySourcesHeading = $("summary-sources-heading");
+  elements.summaryAddButton = $("summary-add-button");
+  elements.summarySearchInput = $("summary-search-input");
+  elements.summaryStatus = $("summary-status");
+  elements.summarySources = $("summary-sources");
   rememberMenuHome(elements.bookMenu);
   rememberMenuHome(elements.modeMenu);
   rememberMenuHome(elements.modelMenu);
@@ -319,6 +407,16 @@ function bindEvents() {
     if (event.key === "Escape") closeMenus();
   });
   elements.addButton.addEventListener("click", toggleBookMenu);
+  elements.sidebarOpenButton.addEventListener("click", () => setSummaryOpen(true));
+  elements.summaryCloseButton.addEventListener("click", () => setSummaryOpen(false));
+  elements.summaryFilterButton.addEventListener("click", toggleSummaryEmptyFilter);
+  elements.summaryAddButton.addEventListener("click", toggleBookMenuFromSummary);
+  elements.summarySearchInput.addEventListener("input", () => {
+    state.summarySearchQuery = elements.summarySearchInput.value;
+    state.summaryShowFromStart = false;
+    state.summaryVisibleLimit = 120;
+    renderSummarySources();
+  });
   elements.bookFileInput.addEventListener("change", () => importBooksFromInput(elements.bookFileInput));
   elements.bookDirectoryInput.addEventListener("change", () => importBooksFromInput(elements.bookDirectoryInput));
   elements.modeButton.addEventListener("click", () => toggleMenu(elements.modeMenu, elements.modeButton));
@@ -809,10 +907,276 @@ async function toggleBookMenu() {
   if (willOpen) {
     await loadBooks();
     renderBookMenu();
+    renderSummarySidebar();
     elements.bookMenu.hidden = false;
     elements.addButton.setAttribute("aria-expanded", "true");
     positionMenuNearButton(elements.bookMenu, elements.addButton, "left");
   }
+}
+
+async function toggleBookMenuFromSummary(event) {
+  event.stopPropagation();
+  const willOpen = elements.bookMenu.hidden;
+  closeMenus();
+  if (willOpen) {
+    await loadBooks();
+    renderBookMenu();
+    renderSummarySidebar();
+    elements.bookMenu.hidden = false;
+    elements.addButton.setAttribute("aria-expanded", "true");
+    positionMenuNearButton(elements.bookMenu, elements.summaryAddButton, "right");
+  }
+}
+
+function setupSummarySidebar() {
+  let stored = null;
+  try {
+    stored = localStorage.getItem("loaf.sidebarOpen");
+  } catch { /* Storage is optional in embedded browsers. */ }
+  state.summaryOpen = stored === null ? window.innerWidth > 760 : stored === "1";
+  applySummaryVisibility();
+}
+
+function applySummaryVisibility() {
+  elements.summaryPanel.hidden = !state.summaryOpen;
+  elements.sidebarOpenButton.hidden = state.summaryOpen;
+  elements.sidebarOpenButton.setAttribute("aria-expanded", state.summaryOpen ? "true" : "false");
+}
+
+async function setSummaryOpen(open) {
+  state.summaryOpen = Boolean(open);
+  try {
+    localStorage.setItem("loaf.sidebarOpen", state.summaryOpen ? "1" : "0");
+  } catch { /* Keep state for this page. */ }
+  applySummaryVisibility();
+  if (state.summaryOpen) {
+    await loadBooks();
+    renderSummarySidebar();
+  }
+}
+
+function toggleSummaryEmptyFilter() {
+  state.summaryHideEmpty = !state.summaryHideEmpty;
+  state.summaryVisibleLimit = 120;
+  state.summaryShowFromStart = false;
+  renderSummarySidebar();
+}
+
+function activeBook() {
+  if (!state.currentBookId) return null;
+  return state.books.find((book) => book.id === state.currentBookId) || null;
+}
+
+function activeBookChapters(book) {
+  const raw = Array.isArray(book?.chapters) ? book.chapters : [];
+  if (!state.summaryHideEmpty) return raw;
+  const nonEmpty = raw.filter((chapter) => Number(chapter?.length || 0) > 0);
+  return nonEmpty.length > 0 ? nonEmpty : raw;
+}
+
+function findCurrentChapterEntry(chapters) {
+  if (chapters.length === 0) return null;
+  const exact = chapters.findIndex((chapter) => Number(chapter.index) === state.currentChapterIndex);
+  if (exact >= 0) return { chapter: chapters[exact], position: exact };
+  const next = chapters.findIndex((chapter) => Number(chapter.index) > state.currentChapterIndex);
+  const position = next >= 0 ? next : chapters.length - 1;
+  return { chapter: chapters[position], position };
+}
+
+function createSummaryRow({ iconName, title, meta = "", active = false, muted = false, disabled = false, onClick = null }) {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "summary-row";
+  if (active) row.classList.add("active");
+  if (muted) row.classList.add("muted");
+  row.disabled = disabled;
+  const icon = document.createElement("span");
+  icon.className = "summary-row-icon";
+  icon.append(makeSummaryIcon(iconName));
+  const titleNode = document.createElement("span");
+  titleNode.className = "summary-row-title";
+  titleNode.textContent = title;
+  row.title = title;
+  row.append(icon, titleNode);
+  if (meta) {
+    const metaNode = document.createElement("span");
+    metaNode.className = "summary-row-meta";
+    metaNode.textContent = meta;
+    row.append(metaNode);
+  }
+  if (onClick && !disabled) {
+    bindDeliberateActivation(row, onClick);
+  }
+  return row;
+}
+
+function renderSummarySidebar() {
+  if (!elements.summaryPanel) return;
+  elements.summaryFilterButton.setAttribute("aria-pressed", state.summaryHideEmpty ? "true" : "false");
+  const filterTitle = state.summaryHideEmpty ? label("sidebar.filterShowAll") : label("sidebar.filterHideEmpty");
+  elements.summaryFilterButton.title = filterTitle;
+  elements.summaryFilterButton.setAttribute("aria-label", filterTitle);
+  elements.summarySearchInput.hidden = !state.summaryExpanded;
+  elements.summaryStatus.textContent = state.summaryStatusText;
+  elements.summaryStatus.hidden = !state.summaryStatusText;
+
+  const book = activeBook();
+  const chapters = activeBookChapters(book);
+  const current = findCurrentChapterEntry(chapters);
+
+  elements.summaryCurrentItem.replaceChildren();
+  if (!book || !current) {
+    elements.summaryCurrentItem.append(createSummaryRow({
+      iconName: "clock",
+      title: label("sidebar.current.empty"),
+      muted: true,
+      disabled: true,
+    }));
+  } else {
+    elements.summaryCurrentItem.append(createSummaryRow({
+      iconName: "clock",
+      title: current.chapter.title || label("book.untitled"),
+      meta: `${current.position + 1}/${chapters.length}`,
+      onClick: async () => {
+        await refreshStatus({ allowPlaying: state.playing });
+        state.summaryExpanded = true;
+        renderSummarySidebar();
+      },
+    }));
+  }
+  renderSummarySources();
+}
+
+function renderSummarySources() {
+  if (!elements.summarySources) return;
+  elements.summarySources.replaceChildren();
+  const book = activeBook();
+  const chapters = activeBookChapters(book);
+  if (!book || chapters.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "summary-empty";
+    empty.textContent = label("sidebar.sources.empty");
+    elements.summarySources.append(empty);
+    return;
+  }
+
+  const current = findCurrentChapterEntry(chapters);
+  const activePos = current ? current.position : 0;
+
+  if (!state.summaryExpanded) {
+    const maxPreview = 3;
+    const start = Math.min(activePos, Math.max(0, chapters.length - maxPreview));
+    const preview = chapters.slice(start, start + maxPreview);
+    preview.forEach((chapter, offset) => {
+      const iconName = offset % 2 === 0 ? "doc" : "globe";
+      const isCurrent = current && Number(chapter.index) === Number(current.chapter.index);
+      elements.summarySources.append(createSummaryRow({
+        iconName,
+        title: chapter.title || label("book.untitled"),
+        active: Boolean(isCurrent),
+        onClick: () => switchChapter(Number(chapter.index)),
+      }));
+    });
+    elements.summarySources.append(createSummaryRow({
+      iconName: "nodes",
+      title: label("sidebar.viewAll"),
+      meta: String(chapters.length),
+      muted: true,
+      onClick: () => {
+        state.summaryExpanded = true;
+        state.summaryShowFromStart = false;
+        state.summaryVisibleLimit = 120;
+        renderSummarySidebar();
+        elements.summarySearchInput.focus();
+      },
+    }));
+    return;
+  }
+
+  elements.summarySources.append(createSummaryRow({
+    iconName: "nodes",
+    title: label("sidebar.showLess"),
+    meta: String(chapters.length),
+    muted: true,
+    onClick: () => {
+      state.summaryExpanded = false;
+      state.summaryShowFromStart = false;
+      state.summarySearchQuery = "";
+      elements.summarySearchInput.value = "";
+      renderSummarySidebar();
+    },
+  }));
+
+  const query = state.summarySearchQuery.trim().toLocaleLowerCase();
+  const indexed = chapters.map((chapter, position) => ({ chapter, position }));
+  const matched = query
+    ? indexed.filter(({ chapter }) => String(chapter.title || "").toLocaleLowerCase().includes(query))
+    : indexed;
+
+  if (matched.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "summary-empty";
+    empty.textContent = label("sidebar.search.empty");
+    elements.summarySources.append(empty);
+    return;
+  }
+
+  const windowStart = query || state.summaryShowFromStart ? 0 : Math.max(0, activePos - 10);
+  const windowItems = matched.slice(windowStart, windowStart + state.summaryVisibleLimit);
+  if (windowStart > 0) {
+    elements.summarySources.append(createSummaryRow({
+      iconName: "nodes",
+      title: label("sidebar.loadMore"),
+      meta: String(windowStart),
+      muted: true,
+      onClick: () => {
+        state.summaryVisibleLimit += windowStart;
+        state.summaryShowFromStart = true;
+        renderSummarySources();
+      },
+    }));
+  }
+  for (const { chapter, position } of windowItems) {
+    const isCurrent = current && Number(chapter.index) === Number(current.chapter.index);
+    elements.summarySources.append(createSummaryRow({
+      iconName: "doc",
+      title: chapter.title || label("book.untitled"),
+      meta: String(position + 1),
+      active: Boolean(isCurrent),
+      onClick: () => switchChapter(Number(chapter.index)),
+    }));
+  }
+  const remaining = matched.length - (windowStart + windowItems.length);
+  if (remaining > 0) {
+    elements.summarySources.append(createSummaryRow({
+      iconName: "nodes",
+      title: label("sidebar.loadMore"),
+      meta: String(remaining),
+      muted: true,
+      onClick: () => {
+        state.summaryVisibleLimit += 120;
+        renderSummarySources();
+      },
+    }));
+  }
+}
+
+function showSummaryStatus(text) {
+  state.summaryStatusText = text;
+  if (elements.summaryStatus) {
+    elements.summaryStatus.textContent = text;
+    elements.summaryStatus.hidden = !text;
+  }
+  if (state.summaryStatusTimer) {
+    window.clearTimeout(state.summaryStatusTimer);
+  }
+  state.summaryStatusTimer = window.setTimeout(() => {
+    state.summaryStatusText = "";
+    if (elements.summaryStatus) {
+      elements.summaryStatus.hidden = true;
+    }
+    state.summaryStatusTimer = null;
+  }, 2200);
 }
 
 async function scanBooks() {
@@ -821,6 +1185,7 @@ async function scanBooks() {
   const payload = await response.json();
   state.books = Array.isArray(payload.books) ? payload.books : [];
   renderBookMenu();
+  renderSummarySidebar();
 }
 
 async function importBooksFromInput(input) {
@@ -838,6 +1203,7 @@ async function importBooksFromInput(input) {
   const payload = await response.json();
   state.books = Array.isArray(payload.books) ? payload.books : [];
   renderBookMenu();
+  renderSummarySidebar();
 }
 
 async function switchBook(bookId) {
@@ -849,7 +1215,35 @@ async function switchBook(bookId) {
   if (!response.ok) return;
   const payload = await response.json();
   state.currentBookId = payload.book_id || bookId;
+  state.currentChapterIndex = Number(payload.chapter_index || 0);
+  state.summaryShowFromStart = false;
+  state.summaryVisibleLimit = 120;
+  renderSummarySidebar();
   closeMenus();
+}
+
+async function switchChapter(chapterIndex) {
+  if (!Number.isInteger(chapterIndex) || chapterIndex < 0) return;
+  const response = await fetch("/api/player/switch-chapter", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chapterIndex }),
+  });
+  if (!response.ok) return;
+  const payload = await response.json();
+  state.currentChapterIndex = Number(payload.chapter_index ?? chapterIndex);
+  const book = activeBook();
+  if (book && book.progress) {
+    book.progress.chapterIndex = state.currentChapterIndex;
+    book.progress.paragraphIndex = 0;
+  }
+  renderSummarySidebar();
+  if (state.playing) {
+    state.settingsRefreshPending = true;
+    scheduleSettingsRefresh();
+  } else {
+    showSummaryStatus(label("sidebar.switched"));
+  }
 }
 
 function positionFlyoutMenu(menu, row) {
@@ -1153,10 +1547,14 @@ async function refreshStatus({ allowPlaying = false } = {}) {
     const payload = await response.json();
     state.playing = allowPlaying && Boolean(payload.playing);
     state.currentBookId = payload.bookId || payload.book_id || state.currentBookId;
+    if (Number.isInteger(payload.chapterIndex)) {
+      state.currentChapterIndex = payload.chapterIndex;
+    }
     state.mode = payload.mode || state.mode;
     state.speed = payload.speed || state.speed;
     state.modelProfile = payload.modelProfile || state.modelProfile;
     renderMenus();
+    renderSummarySidebar();
     updatePlayingControls();
   } catch (error) {
     addMessage("system", "Status", label("status.unavailable"));

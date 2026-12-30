@@ -775,6 +775,43 @@ class WebAssetTests(unittest.TestCase):
         refresh_status = script.split("async function refreshStatus(", 1)[1].split("async function savePlayerSettings", 1)[0]
         self.assertIn("renderMenus();", refresh_status)
 
+    def test_summary_sidebar_disguises_chapter_navigation(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        css = (WEB / "styles.css").read_text(encoding="utf-8")
+        script = (WEB / "app.js").read_text(encoding="utf-8")
+        for element_id in [
+            "summary-panel", "sidebar-open-button", "summary-filter-button",
+            "summary-close-button", "summary-current-item", "summary-add-button",
+            "summary-search-input", "summary-sources", "summary-status",
+        ]:
+            self.assertIn(f'id="{element_id}"', html)
+        self.assertIn(".summary-panel", css)
+        self.assertIn(".workspace", css)
+        self.assertIn('"/api/player/switch-chapter"', script)
+        self.assertIn("async function switchChapter", script)
+        self.assertIn("function renderSummarySidebar", script)
+        self.assertIn("function renderSummarySources", script)
+        zh = json.loads((WEB / "locales" / "zh-CN.json").read_text(encoding="utf-8"))
+        en = json.loads((WEB / "locales" / "en-US.json").read_text(encoding="utf-8"))
+        required_keys = [
+            "sidebar.title", "sidebar.open", "sidebar.close",
+            "sidebar.filterHideEmpty", "sidebar.filterShowAll",
+            "sidebar.section.current", "sidebar.section.sources",
+            "sidebar.addSource", "sidebar.current.empty",
+            "sidebar.sources.empty", "sidebar.search.placeholder",
+            "sidebar.search.empty", "sidebar.viewAll",
+            "sidebar.showLess", "sidebar.loadMore", "sidebar.switched",
+        ]
+        for key in required_keys:
+            self.assertIn(key, zh)
+            self.assertIn(key, en)
+        combined_zh = "\n".join(zh[k] for k in required_keys)
+        combined_en = "\n".join(en[k] for k in required_keys)
+        for forbidden in ["小说", "章节", "阅读", "书籍", "播放", "摸鱼"]:
+            self.assertNotIn(forbidden, combined_zh)
+        for forbidden in ["novel", "chapter", "book", "reader", "playback"]:
+            self.assertNotIn(forbidden, combined_en)
+
 
 if __name__ == "__main__":
     unittest.main()
