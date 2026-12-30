@@ -5,6 +5,8 @@
 <title>本地阅读</title>
 <style>
   :root { color-scheme:light dark; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   body {
     margin:0; padding:12px 16px;
     font:var(--font-text-md-size,14px)/1.75 var(--font-sans,-apple-system,system-ui,sans-serif);
@@ -14,20 +16,77 @@
   header, footer { display:flex; align-items:center; gap:8px; font-size:13px;
     color:var(--color-text-secondary,light-dark(#666,#aaa)); }
   header { justify-content:space-between; }
-  #chapter { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #notice { margin: 0 0 8px; font-size: 13px; }
+  .header-left { display:flex; align-items:center; gap:2px; min-width:0; flex:1 1 auto; }
+  #books-toggle, #chapter {
+    font:inherit; color:inherit; background:transparent; border:0; cursor:pointer;
+    padding:2px 6px; border-radius:var(--border-radius-md,8px);
+  }
+  #books-toggle { flex:none; margin-left:-6px; }
+  #chapter { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; text-align:left; }
+  #books-toggle:hover, #books-toggle[aria-expanded="true"],
+  #chapter:hover, #chapter[aria-expanded="true"] {
+    background:var(--color-background-secondary,#8882);
+    color:var(--color-text-primary,light-dark(#0d0d0d,#fff));
+  }
+  #books-toggle:disabled, #chapter:disabled { opacity:.6; cursor:default; background:transparent; }
+  #notice { margin:0 0 8px; font-size:13px; color:var(--color-text-secondary,light-dark(#666,#aaa)); }
   #position { flex:none; font-variant-numeric:tabular-nums; }
   article { white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0; max-height:20em; overflow:auto; }
-  footer { flex-wrap:wrap; border-top:1px solid var(--color-border-tertiary, #8883); padding-top:10px; }
+  #toc {
+    margin:12px 0; display:grid; grid-template-rows:auto minmax(0,1fr); gap:8px;
+    max-height:20em; min-height:8em;
+  }
+  .toc-bar { display:flex; align-items:center; gap:6px; }
+  #toc-search {
+    flex:1 1 auto; min-width:0; height:30px; padding:0 10px;
+    border:0; outline:0; border-radius:var(--border-radius-md,8px);
+    font:inherit; font-size:13px;
+    background:var(--color-background-secondary,light-dark(#f3f3f3,#282828));
+    color:var(--color-text-primary,light-dark(#0d0d0d,#fff));
+  }
+  #toc-search::placeholder { color:var(--color-text-secondary,light-dark(#666,#aaa)); opacity:.8; }
+  #toc-list {
+    min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    display:grid; gap:2px; padding-right:2px;
+  }
+  .toc-row {
+    width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:5px 8px; border:0; border-radius:var(--border-radius-md,8px);
+    background:transparent; color:var(--color-text-primary,light-dark(#0d0d0d,#fff));
+    text-align:left; font-size:13px; line-height:1.45; cursor:pointer;
+  }
+  .toc-row:hover, .toc-row.active { background:var(--color-background-secondary,#8882); }
+  .toc-row.active { font-weight:500; }
+  .toc-row.muted { color:var(--color-text-secondary,light-dark(#666,#aaa)); }
+  .toc-row-title { min-width:0; flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .toc-row-meta {
+    flex:none; font-size:12px; opacity:.65; font-variant-numeric:tabular-nums;
+    color:var(--color-text-secondary,light-dark(#666,#aaa));
+  }
+  .toc-empty { padding:6px 8px; font-size:13px; color:var(--color-text-secondary,light-dark(#666,#aaa)); }
+  footer { flex-wrap:wrap; border-top:1px solid var(--color-border-tertiary,#8883); padding-top:10px; }
   button { white-space:nowrap; border:0; color:inherit; background:transparent; font:inherit; padding:3px 8px;
     cursor:pointer; border-radius:var(--border-radius-md,8px); }
   button:hover { background:var(--color-background-secondary,#8882); }
   button:disabled { opacity:.4; cursor:default; }
   #next { margin-left:auto; }
-  @media(max-width:360px) { body { padding:8px; } footer { gap:1px; } button { padding:4px; font-size:12px; } }
+  @media(max-width:360px) { body { padding:8px; } footer { gap:1px; } footer button { padding:4px; font-size:12px; } }
 </style>
-<header><span id="chapter">本地阅读</span><span id="position"></span></header>
+<header>
+  <span class="header-left">
+    <button id="books-toggle" type="button" title="书目" aria-expanded="false" aria-controls="toc" disabled>书目</button>
+    <button id="chapter" type="button" title="切换" aria-expanded="false" aria-controls="toc" disabled>本地阅读</button>
+  </span>
+  <span id="position"></span>
+</header>
 <article id="text" aria-live="polite">正在连接本地书库…</article>
+<section id="toc" aria-label="目录" hidden>
+  <div class="toc-bar">
+    <input id="toc-search" type="search" placeholder="筛选…" autocomplete="off" spellcheck="false">
+    <button id="toc-close" type="button">返回</button>
+  </div>
+  <div id="toc-list"></div>
+</section>
 <div id="notice" role="status" hidden></div>
 <footer>
   <button id="prev" disabled>← 上一段</button>
@@ -41,6 +100,7 @@ const send = msg => parent.postMessage({jsonrpc:"2.0", ...msg}, "*");
 const tokens = ["--font-sans", "--font-text-md-size", "--color-background-primary",
   "--color-background-secondary", "--color-text-primary", "--color-text-secondary",
   "--color-border-tertiary", "--border-radius-md"];
+
 function syncStyle(context = {}) {
   const root = document.documentElement.style;
   if (["light","dark"].includes(context.theme)) root.colorScheme = context.theme;
@@ -50,8 +110,27 @@ function syncStyle(context = {}) {
     if (typeof vars[key] === "string") root.setProperty(key, vars[key]);
   }
 }
-let sequence = 1, current, timer, connected = false;
+
+let sequence = 1, current, timer, connected = false, animation;
+let tocOpen = false, tocMode = "chapters", tocState = null, booksState = null;
+let tocReqId = 0, booksReqId = 0, tocQuery = "", tocSearchTimer = null;
+const pending = new Map();
+
+function reportSize() {
+  if (!connected) return;
+  send({method:"ui/notifications/size-changed", params:{
+    height:Math.ceil(document.body.getBoundingClientRect().height)}});
+}
+
+function sendRequest(method, params, kind, meta) {
+  const id = ++sequence;
+  pending.set(id, {kind, meta});
+  send({id, method, params});
+  return id;
+}
+
 function fail(message) {
+  setTocOpen(false);
   $("notice").textContent = message || (current
     ? "未能确认进度，请点「同步书签」重试。"
     : "暂时无法读取，请先在侧栏选一本本地书。");
@@ -60,12 +139,13 @@ function fail(message) {
   else $("text").textContent = "";
   $("home").disabled = false;
 }
-let animation;
+
 function showText(text) {
   cancelAnimationFrame(animation);
   $("reveal").hidden = true;
   $("text").textContent = text;
 }
+
 function stream(text) {
   showText("");
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return showText(text);
@@ -89,7 +169,8 @@ function stream(text) {
   }
   animation = requestAnimationFrame(step);
 }
-function load(step) {
+
+function load(step, chapterIndex, targetBookId) {
   $("notice").hidden = true;
   cancelAnimationFrame(animation);
   $("reveal").hidden = true;
@@ -101,14 +182,187 @@ function load(step) {
       appInfo:{name:"loaf",version:"0.2.3"},appCapabilities:{}}});
     return;
   }
-  const params = step === undefined
-    ? {name:"reader_page", arguments:{}}
-    : {name:"reader_turn", arguments:{bookId:current.bookId, fromPage:current.page, step}};
-  send({id:++sequence, method:"tools/call", params});
+  let params;
+  if (targetBookId !== undefined) {
+    params = {name:"reader_switch_book", arguments:{bookId:current.bookId, fromPage:current.page, targetBookId}};
+  } else if (chapterIndex !== undefined) {
+    params = {name:"reader_jump", arguments:{bookId:current.bookId, fromPage:current.page, chapterIndex}};
+  } else if (step === undefined) {
+    params = {name:"reader_page", arguments:{}};
+  } else {
+    params = {name:"reader_turn", arguments:{bookId:current.bookId, fromPage:current.page, step}};
+  }
+  sendRequest("tools/call", params, "page");
 }
-$("prev").onclick = () => load(-1);
-$("next").onclick = () => load(1);
-$("home").onclick = () => load();
+
+function fetchChapters({offset, limit = 60, append = false} = {}) {
+  if (!connected) return;
+  const args = {query:tocQuery, limit};
+  if (offset !== undefined) args.offset = offset;
+  tocReqId = sendRequest("tools/call", {name:"reader_chapters", arguments:args}, "chapters", {append});
+}
+
+function fetchBooks() {
+  if (!connected) return;
+  booksReqId = sendRequest("tools/call", {name:"reader_books", arguments:{query:tocQuery}}, "books");
+}
+
+function makeTocRow({title, meta = "", active = false, muted = false, onClick}) {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "toc-row" + (active ? " active" : "") + (muted ? " muted" : "");
+  row.title = title;
+  const t = document.createElement("span");
+  t.className = "toc-row-title";
+  t.textContent = title;
+  row.append(t);
+  if (meta) {
+    const m = document.createElement("span");
+    m.className = "toc-row-meta";
+    m.textContent = meta;
+    row.append(m);
+  }
+  row.onclick = onClick;
+  return row;
+}
+
+function renderToc() {
+  const list = $("toc-list");
+  list.replaceChildren();
+  if (tocMode === "books") {
+    if (!booksState) {
+      const loading = document.createElement("div");
+      loading.className = "toc-empty";
+      loading.textContent = "正在读取…";
+      list.append(loading);
+      reportSize();
+      return;
+    }
+    const items = booksState.items || [];
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "toc-empty";
+      empty.textContent = "无匹配项";
+      list.append(empty);
+      reportSize();
+      return;
+    }
+    for (const item of items) {
+      const meta = item.percent > 0 ? item.percent + "%" : (item.format || "");
+      list.append(makeTocRow({
+        title:item.title,
+        meta,
+        active:item.id === booksState.activeBookId,
+        onClick:() => {
+          setTocOpen(false);
+          if (current && item.id !== current.bookId) {
+            tocState = null;
+            load(undefined, undefined, item.id);
+          }
+        },
+      }));
+    }
+    reportSize();
+    return;
+  }
+  if (!tocState) {
+    const loading = document.createElement("div");
+    loading.className = "toc-empty";
+    loading.textContent = "正在读取…";
+    list.append(loading);
+    reportSize();
+    return;
+  }
+  const items = tocState.items || [];
+  if (items.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "toc-empty";
+    empty.textContent = "无匹配项";
+    list.append(empty);
+    reportSize();
+    return;
+  }
+  const offset = tocState.offset || 0;
+  if (offset > 0) {
+    list.append(makeTocRow({
+      title:"显示更早",
+      meta:String(offset),
+      muted:true,
+      onClick:() => fetchChapters({offset:0, limit:Math.min(200, offset + items.length)}),
+    }));
+  }
+  const activeIdx = tocState.activeChapter;
+  for (const item of items) {
+    list.append(makeTocRow({
+      title:item.title,
+      meta:String((item.position ?? 0) + 1),
+      active:item.index === activeIdx,
+      onClick:() => {
+        setTocOpen(false);
+        if (current && item.index !== activeIdx) load(undefined, item.index);
+      },
+    }));
+  }
+  const remaining = (tocState.filteredTotal || 0) - (offset + items.length);
+  if (remaining > 0) {
+    list.append(makeTocRow({
+      title:"显示更多",
+      meta:String(remaining),
+      muted:true,
+      onClick:() => fetchChapters({offset:offset + items.length, limit:60, append:true}),
+    }));
+  }
+  reportSize();
+}
+
+function setTocOpen(open, mode = "chapters") {
+  tocOpen = Boolean(open && current);
+  if (tocOpen) tocMode = mode;
+  $("books-toggle").setAttribute("aria-expanded", tocOpen && tocMode === "books" ? "true" : "false");
+  $("chapter").setAttribute("aria-expanded", tocOpen && tocMode === "chapters" ? "true" : "false");
+  $("text").hidden = tocOpen;
+  $("toc").hidden = !tocOpen;
+  if (tocOpen) {
+    $("reveal").hidden = true;
+    $("toc-search").value = "";
+    tocQuery = "";
+    $("toc-search").placeholder = tocMode === "books" ? "筛选书目…" : "筛选…";
+    if (tocMode === "books") fetchBooks();
+    else fetchChapters({limit:60});
+    renderToc();
+    $("toc-search").focus();
+  } else {
+    tocMode = "chapters";
+    $("toc-search").value = "";
+    tocQuery = "";
+    reportSize();
+  }
+}
+
+$("books-toggle").onclick = () => {
+  if (tocOpen && tocMode === "books") setTocOpen(false);
+  else setTocOpen(true, "books");
+};
+$("chapter").onclick = () => {
+  if (tocOpen && tocMode === "chapters") setTocOpen(false);
+  else setTocOpen(true, "chapters");
+};
+$("toc-close").onclick = () => setTocOpen(false);
+$("prev").onclick = () => { setTocOpen(false); load(-1); };
+$("next").onclick = () => { setTocOpen(false); load(1); };
+$("home").onclick = () => { setTocOpen(false); load(); };
+$("toc-search").oninput = () => {
+  tocQuery = $("toc-search").value;
+  clearTimeout(tocSearchTimer);
+  tocSearchTimer = setTimeout(() => {
+    if (tocMode === "books") fetchBooks();
+    else fetchChapters({offset:0, limit:60});
+  }, 160);
+};
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && tocOpen) setTocOpen(false);
+});
+
 window.addEventListener("message", event => {
   const m = event.data;
   if (event.source !== parent || m?.jsonrpc !== "2.0") return;
@@ -118,23 +372,59 @@ window.addEventListener("message", event => {
     send({id:m.id, result:{}});
     return;
   }
-  if (m.method || m.id !== sequence) return;
-  clearTimeout(timer);
-  if (m.error || m.result?.isError) return fail();
-  if (!connected) {
+  if (m.method) return;
+
+  if (!connected && m.id === 1) {
+    clearTimeout(timer);
+    if (m.error || m.result?.isError) return fail();
     connected = true;
     syncStyle(m.result?.hostContext);
     send({method:"ui/notifications/initialized", params:{}});
     load();
     return;
   }
+
+  const req = pending.get(m.id);
+  if (!req) return;
+  pending.delete(m.id);
+
+  if (req.kind === "books") {
+    if (m.id !== booksReqId || m.error || m.result?.isError) return;
+    const data = m.result?._meta?.reader;
+    if (!data) return;
+    booksState = data;
+    if (tocOpen && tocMode === "books") renderToc();
+    return;
+  }
+
+  if (req.kind === "chapters") {
+    if (m.id !== tocReqId || m.error || m.result?.isError) return;
+    const data = m.result?._meta?.reader;
+    if (!data) return;
+    if (req.meta?.append && tocState) {
+      tocState = {
+        ...data,
+        offset:tocState.offset || 0,
+        items:[...(tocState.items || []), ...(data.items || [])],
+      };
+    } else {
+      tocState = data;
+    }
+    if (tocOpen) renderToc();
+    return;
+  }
+
+  clearTimeout(timer);
+  if (m.error || m.result?.isError) return fail();
   const data = m.result?._meta?.reader;
   if (data?.conflict === "changed") return fail("其他窗口更新了进度，请点「同步书签」。");
   if (data?.conflict === "playing") return fail("请先暂停侧栏播放，再点「同步书签」。");
   if (!data?.bookId || !Number.isInteger(data.page)) return fail();
   $("notice").hidden = true;
   current = data;
+  $("books-toggle").disabled = false;
   $("chapter").textContent = data.title;
+  $("chapter").disabled = false;
   $("position").textContent = "已保存 · " + (data.page + 1) + " / " + data.count;
   stream(data.text);
   $("text").scrollTop = 0;
@@ -142,10 +432,8 @@ window.addEventListener("message", event => {
   $("next").disabled = data.page + 1 >= data.count;
   $("home").disabled = false;
 });
-new ResizeObserver(() => {
-  if (connected) send({method:"ui/notifications/size-changed",params:{
-    height:Math.ceil(document.body.getBoundingClientRect().height)}});
-}).observe(document.body);
+
+new ResizeObserver(reportSize).observe(document.body);
 load();
 </script>
 </html>

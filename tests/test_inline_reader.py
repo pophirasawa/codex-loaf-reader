@@ -168,3 +168,136 @@ class InlineReaderTests(unittest.TestCase):
             self.assertNotIn("_meta", result)
         self.index(self.book.rename(self.folder / "outside.txt"))
         self.assertTrue(self.request("tools/call", name="reader_page")["isError"])
+
+    def test_reader_chapters_and_jump_stay_app_only_and_share_bookmarks(self):
+        self.book.write_text(
+            "第一章 起\n" + "甲" * 400 + "\n第二章 承\n" + "乙" * 400 + "\n第三章 转\n" + "丙" * 400,
+            encoding="utf-8",
+        )
+        tools = self.request("tools/list")["tools"]
+        self.assertEqual(tools[3]["name"], "reader_chapters")
+        self.assertEqual(tools[3]["_meta"]["ui"]["visibility"], ["app"])
+        self.assertTrue(tools[3]["annotations"]["readOnlyHint"])
+        self.assertEqual(tools[4]["name"], "reader_jump")
+        self.assertEqual(tools[4]["_meta"]["ui"]["visibility"], ["app"])
+        self.assertFalse(tools[4]["annotations"]["readOnlyHint"])
+
+        listed = self.request("tools/call", name="reader_chapters", arguments={"query": "第三"})
+        self.assertEqual(listed["content"], [])
+        data = listed["_meta"]["reader"]
+        self.assertEqual(data["total"], 3)
+        self.assertEqual(data["filteredTotal"], 1)
+        self.assertEqual(data["items"][0]["index"], 2)
+
+        jumped = self.request(
+            "tools/call", name="reader_jump",
+            arguments={"bookId": "demo", "fromPage": 1, "chapterIndex": 2},
+        )
+        self.assertEqual(jumped["content"], [])
+        self.assertEqual(jumped["_meta"]["reader"]["title"], "第三章 转")
+        self.assertEqual(jumped["_meta"]["reader"]["chapterIndex"], 2)
+        self.assertEqual(json.loads(self.progress.read_text())["chapter_index"], 2)
+        self.assertEqual(json.loads(self.progress.read_text())["paragraph_index"], 0)
+        bookmarks = json.loads((self.folder / "book-progress.json").read_text())
+        self.assertEqual(bookmarks["demo"], {"chapter_index": 2, "paragraph_index": 0})
+
+        stale = self.request(
+            "tools/call", name="reader_jump",
+            arguments={"bookId": "demo", "fromPage": 1, "chapterIndex": 0},
+        )
+        self.assertEqual(stale["_meta"]["reader"]["conflict"], "changed")
+
+        for bad in [-1, 999, True, "2"]:
+            res = self.request(
+                "tools/call", name="reader_jump",
+                arguments={"bookId": "demo", "fromPage": jumped["_meta"]["reader"]["page"], "chapterIndex": bad},
+            )
+            self.assertTrue(res["isError"])
+
+    def test_utf8_stdin_handles_non_ascii_book_id_and_query_without_pythonutf8(self):
+        book_path = self.books / "中文示例.txt"
+        book_path.write_text("第一章 示例标题\n" + "甲" * 400, encoding="utf-8")
+        book_id = "中文-demo"
+        (self.folder / "book-index.json").write_text(
+            json.dumps({"books": [{"id": book_id, "path": str(book_path)}]}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        self.progress.write_text(
+            json.dumps({"book_id": book_id, "chapter_index": 0, "paragraph_index": 0}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        clean_env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "LC_", "LANG"))}
+        clean_env["CODEX_LOAF_READER_HOME"] = str(self.folder)
+        clean_env["PYTHONUTF8"] = "0"
+        requests = [
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "reader_chapters", "arguments": {"query": "示例标题"}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "reader_turn", "arguments": {"bookId": book_id, "fromPage": 0, "step": 1}}},
+        ]
+        raw_input = ("\n".join(json.dumps(r, ensure_ascii=False) for r in requests) + "\n").encode("utf-8")
+        call = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts/inline_reader.py")],
+            input=raw_input, capture_output=True, check=True, timeout=5, env=clean_env,
+        )
+        replies = [json.loads(line) for line in call.stdout.decode("utf-8").splitlines() if line.strip()]
+        self.assertEqual(replies[0]["result"]["_meta"]["reader"]["filteredTotal"], 1)
+        self.assertEqual(replies[1]["result"]["_meta"]["reader"]["page"], 1)
+
+    def test_reader_books_and_switch_book_restore_bookmarks_and_guard_conflicts(self):
+        second = self.books / "second.txt"
+        second.write_text("序章\n" + "乙" * 400 + "\n第一章\n" + "丙" * 400, encoding="utf-8")
+        index_data = {
+            "books": [
+                {"id": "demo", "title": "示例一", "path": str(self.book), "format": ".txt", "chapterCount": 1},
+                {"id": "second", "title": "示例二", "path": str(second), "format": ".txt", "chapterCount": 2},
+            ]
+        }
+        (self.folder / "book-index.json").write_text(json.dumps(index_data, ensure_ascii=False), encoding="utf-8")
+        (self.folder / "book-progress.json").write_text(
+            json.dumps({"second": {"chapter_index": 1, "paragraph_index": 0}}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        tools = self.request("tools/list")["tools"]
+        self.assertEqual(tools[5]["name"], "reader_books")
+        self.assertEqual(tools[5]["_meta"]["ui"]["visibility"], ["app"])
+        self.assertTrue(tools[5]["annotations"]["readOnlyHint"])
+        self.assertEqual(tools[6]["name"], "reader_switch_book")
+        self.assertEqual(tools[6]["_meta"]["ui"]["visibility"], ["app"])
+        self.assertFalse(tools[6]["annotations"]["readOnlyHint"])
+
+        listed = self.request("tools/call", name="reader_books")
+        self.assertEqual(listed["content"], [])
+        self.assertEqual(listed["_meta"]["reader"]["activeBookId"], "demo")
+        self.assertEqual([b["id"] for b in listed["_meta"]["reader"]["items"]], ["demo", "second"])
+
+        filtered = self.request("tools/call", name="reader_books", arguments={"query": "示例二"})
+        self.assertEqual(filtered["content"], [])
+        self.assertEqual([b["id"] for b in filtered["_meta"]["reader"]["items"]], ["second"])
+
+        switched = self.request(
+            "tools/call", name="reader_switch_book",
+            arguments={"bookId": "demo", "fromPage": 1, "targetBookId": "second"},
+        )
+        self.assertEqual(switched["content"], [])
+        self.assertEqual(switched["_meta"]["reader"]["bookId"], "second")
+        self.assertEqual(switched["_meta"]["reader"]["title"], "第一章")
+        bookmarks = json.loads((self.folder / "book-progress.json").read_text(encoding="utf-8"))
+        self.assertEqual(bookmarks["demo"], {"chapter_index": 0, "paragraph_index": 1})
+
+        stale = self.request(
+            "tools/call", name="reader_switch_book",
+            arguments={"bookId": "demo", "fromPage": 1, "targetBookId": "second"},
+        )
+        self.assertEqual(stale["_meta"]["reader"]["conflict"], "changed")
+
+        outside = self.folder / "secret.txt"
+        outside.write_text("nope", encoding="utf-8")
+        index_data["books"].append({"id": "escape", "path": str(outside)})
+        (self.folder / "book-index.json").write_text(json.dumps(index_data, ensure_ascii=False), encoding="utf-8")
+        listed_after = self.request("tools/call", name="reader_books")["_meta"]["reader"]["items"]
+        self.assertNotIn("escape", [b["id"] for b in listed_after])
+        bad_switch = self.request(
+            "tools/call", name="reader_switch_book",
+            arguments={"bookId": "second", "fromPage": switched["_meta"]["reader"]["page"], "targetBookId": "escape"},
+        )
+        self.assertTrue(bad_switch["isError"])
